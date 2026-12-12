@@ -1,13 +1,15 @@
 'use client';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+
+import { Icons } from '@/components/icons';
+import { LoadingButton } from '@/components/ui/loading-button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from '@/components/ui/dialog';
 import {
   Sidebar,
   SidebarContent,
@@ -18,268 +20,226 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   useSidebar
 } from '@/components/ui/sidebar';
 import { navGroups } from '@/config/nav-config';
+import { useSpark } from '@/features/spklu/store';
 import { useFilteredNavGroups } from '@/hooks/use-nav';
 import { cn } from '@/lib/utils';
-import type { NavGroup, NavItem } from '@/types';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { Icons } from '@/components/icons';
+import { usePathname } from 'next/navigation';
 
-// Nav styling lives here so ui/sidebar.tsx stays identical to upstream.
-// Active = soft pill + medium weight + primary-coloured icon. Hover is the same pill at 30%,
-// so a hovered item never reads as a second active one (theme pills are tuned for this).
-const itemClass =
-  'text-sidebar-foreground/80 hover:bg-sidebar-accent/30 hover:text-sidebar-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:hover:bg-sidebar-accent [&>svg]:text-sidebar-foreground/60 data-active:[&>svg:first-child]:text-sidebar-primary';
-// A parent whose child is the current page gets weight + icon colour, but not the pill:
-// only the actual page is highlighted, so there's one pill per screen.
-const branchActiveClass =
-  'font-medium text-sidebar-foreground [&>svg:first-child]:text-sidebar-primary';
-const subItemClass =
-  'text-sidebar-foreground/80 hover:bg-sidebar-accent/30 hover:text-sidebar-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:hover:bg-sidebar-accent';
-// 4px horizontal padding on the icon rail lets 32px buttons fit the 2.375rem rail
-const railPadding = 'group-data-[collapsible=icon]:px-1';
+// SPARK sidebar (Figma "Item Navigasi"): 44px rows, 10px radius, blue-50 pill when active.
+// Collapsed it becomes the 72px "mode fokus" rail with tooltips.
+const itemClass = cn(
+  'text-text-secondary h-11 gap-3 rounded-[10px] px-3 text-sm leading-5 transition-colors duration-150',
+  'hover:bg-bg-subtle hover:text-text-primary',
+  'data-active:bg-brand-blue-50 data-active:text-brand-blue-700 data-active:font-semibold data-active:hover:bg-brand-blue-50',
+  '[&_svg]:size-5! [&_svg]:text-current',
+  'group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!',
+  // Rail shows icons only; sr-only (not hidden) keeps each button's accessible name
+  'group-data-[collapsible=icon]:[&>span]:sr-only'
+);
 
 export default function AppSidebar() {
   const pathname = usePathname();
-  const filteredGroups = useFilteredNavGroups(navGroups);
-  const activeUrl = getActiveUrl(pathname, filteredGroups);
+  const groups = useFilteredNavGroups(navGroups);
 
   return (
-    <Sidebar collapsible='icon' variant='inset'>
-      <SidebarHeader className={railPadding} />
-      <SidebarContent className='overflow-x-hidden'>
-        {filteredGroups.map((group) => (
-          <SidebarGroup key={group.label || 'ungrouped'} className={railPadding}>
-            {group.label && (
-              // The rail hides labels by pulling them up over the previous group's last item
-              // (-mt-8 + opacity-0); without pointer-events-none they swallow its clicks
-              <SidebarGroupLabel className='group-data-[collapsible=icon]:pointer-events-none'>
-                {group.label}
-              </SidebarGroupLabel>
-            )}
-            <SidebarMenu className='gap-0.5'>
-              {group.items.map((item) => (
-                <NavMainItem key={item.title} item={item} activeUrl={activeUrl} />
-              ))}
+    <Sidebar collapsible='icon' className='border-border-default'>
+      <SidebarHeader className='px-4 pt-5 pb-1 group-data-[collapsible=icon]:px-4'>
+        <Link
+          href='/dashboard/ringkasan'
+          className='flex items-center gap-2.5 rounded-xl px-2 pt-1 pb-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0'
+        >
+          <span className='bg-brand-blue-600 flex size-9 shrink-0 items-center justify-center rounded-[10px] text-white'>
+            <Icons.zap className='size-5' />
+          </span>
+          <span className='flex min-w-0 flex-col group-data-[collapsible=icon]:hidden'>
+            <span className='text-text-primary text-base leading-[22px] font-bold tracking-[-0.005em]'>
+              SPARK Engine
+            </span>
+            <span className='text-text-muted truncate text-xs leading-4'>
+              PLN UP3 Surabaya Barat
+            </span>
+          </span>
+        </Link>
+      </SidebarHeader>
+
+      <SidebarContent className='overflow-x-hidden px-4 group-data-[collapsible=icon]:px-4'>
+        {groups.map((group) => (
+          <SidebarGroup key={group.label} className='p-0'>
+            <SidebarGroupLabel className='text-text-muted h-auto px-0 pb-1 text-[11px] leading-[14px] font-bold tracking-[0.06em] uppercase group-data-[collapsible=icon]:pointer-events-none'>
+              {group.label}
+            </SidebarGroupLabel>
+            <SidebarMenu className='gap-1'>
+              {group.items.map((item) => {
+                const Icon = item.icon ? Icons[item.icon] : Icons.logo;
+                const active = pathname === item.url || pathname.startsWith(`${item.url}/`);
+                return (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton
+                      render={
+                        <Link
+                          href={item.url}
+                          aria-label={item.title}
+                          aria-current={active ? 'page' : undefined}
+                        />
+                      }
+                      tooltip={item.title}
+                      isActive={active}
+                      className={itemClass}
+                    >
+                      <Icon stroke={active ? 2 : 1.75} />
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroup>
         ))}
       </SidebarContent>
-      <SidebarFooter className={railPadding}>
-        <NavUser />
+
+      <SidebarFooter className='gap-1 px-4 pb-5 group-data-[collapsible=icon]:px-4'>
+        <DataStatus />
+        <SidebarMenu className='gap-1'>
+          <SidebarMenuItem>
+            <HelpDialog />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <CollapseButton />
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
   );
 }
 
-function matchesPath(pathname: string, url: string) {
-  return pathname === url || (url !== '/' && url !== '#' && pathname.startsWith(`${url}/`));
-}
+function DataStatus() {
+  const { dataDate, refreshing, refreshData } = useSpark();
+  const { state, isMobile } = useSidebar();
 
-// The current page's nav link: the longest URL that matches, so /dashboard/workspaces/team
-// highlights Teams only, not Workspaces too, while /dashboard/product/1 still highlights Product.
-function getActiveUrl(pathname: string, groups: NavGroup[]) {
-  const urls = groups.flatMap((group) =>
-    group.items.flatMap((item) => [item.url, ...(item.items ?? []).map((child) => child.url)])
-  );
-  return urls.reduce<string | undefined>(
-    (best, url) => (matchesPath(pathname, url) && url.length > (best?.length ?? 0) ? url : best),
-    undefined
-  );
-}
-
-function NavMainItem({ item, activeUrl }: { item: NavItem; activeUrl?: string }) {
-  const { state, isMobile, setOpenMobile } = useSidebar();
-  const Icon = item.icon ? Icons[item.icon] : Icons.logo;
-  const children = item.items ?? [];
-  const closeMobile = () => setOpenMobile(false);
-
-  if (children.length === 0) {
-    const active = item.url === activeUrl;
-    return (
-      <SidebarMenuItem>
-        <SidebarMenuButton
-          render={
-            <Link
-              href={item.url}
-              aria-label={item.title}
-              aria-current={active ? 'page' : undefined}
-            />
-          }
-          tooltip={item.title}
-          isActive={active}
-          className={itemClass}
-          onClick={closeMobile}
-        >
-          <Icon />
-          <span>{item.title}</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    );
-  }
-
-  const hasActiveChild = children.some((child) => child.url === activeUrl);
-
-  // The icon rail hides sub-items, so a group opens its links in a menu to the right instead
   if (state === 'collapsed' && !isMobile) {
     return (
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton
-                tooltip={item.title}
-                isActive={hasActiveChild}
-                className={cn(
-                  itemClass,
-                  'data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground'
-                )}
-              />
-            }
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip={`Data per ${dataDate} · klik untuk perbarui`}
+            className={itemClass}
+            onClick={() => void refreshData()}
+            disabled={refreshing}
           >
-            <Icon />
-            <span>{item.title}</span>
-          </DropdownMenuTrigger>
-          {/* sideOffset 16 clears the rail's own padding so the menu doesn't touch the panel */}
-          <DropdownMenuContent
-            side='right'
-            align='start'
-            sideOffset={16}
-            className='w-auto min-w-56 p-0 shadow-lg'
-          >
-            <DropdownMenuGroup className='border-b px-2.5 py-2'>
-              <DropdownMenuLabel className='text-foreground flex items-center gap-2 p-0 text-sm'>
-                <Icon className='text-muted-foreground size-4' />
-                {item.title}
-                <span className='text-muted-foreground ml-auto text-xs font-normal tabular-nums'>
-                  {children.length}
-                </span>
-              </DropdownMenuLabel>
-            </DropdownMenuGroup>
-            <DropdownMenuGroup className='max-h-96 overflow-y-auto p-1'>
-              {children.map((child) => {
-                const ChildIcon = child.icon ? Icons[child.icon] : null;
-                const active = child.url === activeUrl;
-                return (
-                  <DropdownMenuItem
-                    key={child.title}
-                    render={
-                      <Link
-                        href={child.url}
-                        aria-label={child.title}
-                        aria-current={active ? 'page' : undefined}
-                      />
-                    }
-                    className={cn(
-                      '[&_svg]:text-muted-foreground',
-                      active && 'bg-accent text-accent-foreground font-medium'
-                    )}
-                  >
-                    {ChildIcon && <ChildIcon />}
-                    {child.title}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
+            {refreshing ? <Icons.spinner className='animate-spin' /> : <Icons.calendar />}
+            <span>Perbarui data</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
     );
   }
 
-  const branchActive = hasActiveChild && item.url !== activeUrl;
-
   return (
-    <Collapsible defaultOpen={item.isActive || hasActiveChild} render={<SidebarMenuItem />}>
-      <CollapsibleTrigger
-        render={
-          <SidebarMenuButton
-            tooltip={item.title}
-            isActive={item.url === activeUrl}
-            className={cn('group/collapsible', itemClass, branchActive && branchActiveClass)}
-          />
-        }
+    <div className='bg-bg-subtle border-border-default mb-1 flex flex-col gap-2.5 rounded-xl border p-3.5'>
+      <div className='text-text-primary flex items-center gap-2 text-xs leading-4 font-semibold'>
+        <Icons.calendar className='text-brand-blue-600 size-4' />
+        <span aria-live='polite'>Data per {dataDate}</span>
+      </div>
+      <p className='text-text-secondary text-xs leading-4'>
+        Diperbarui tiap bulan. Pembaruan berikutnya 31 Des 2026.
+      </p>
+      <LoadingButton
+        variant='outline'
+        className='border-border-strong bg-card text-text-primary h-9 w-full rounded-lg text-sm font-semibold'
+        onClick={() => void refreshData()}
+        loading={refreshing}
+        loadingLabel='Memperbarui data…'
       >
-        {item.icon && <Icon />}
-        <span>{item.title}</span>
-        <Icons.chevronRight className='ml-auto transition-transform duration-200 group-data-panel-open/collapsible:rotate-90' />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <SidebarMenuSub className='gap-0.5 py-1'>
-          {children.map((child) => {
-            const active = child.url === activeUrl;
-            return (
-              <SidebarMenuSubItem key={child.title}>
-                <SidebarMenuSubButton
-                  render={
-                    <Link
-                      href={child.url}
-                      aria-label={child.title}
-                      aria-current={active ? 'page' : undefined}
-                    />
-                  }
-                  isActive={active}
-                  className={subItemClass}
-                  onClick={closeMobile}
-                >
-                  <span>{child.title}</span>
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            );
-          })}
-        </SidebarMenuSub>
-      </CollapsibleContent>
-    </Collapsible>
+        Perbarui data
+        <Icons.upload className='size-4' />
+      </LoadingButton>
+    </div>
   );
 }
 
-function NavUser() {
-  const router = useRouter();
-  const { isMobile, state } = useSidebar();
-  const railMenu = state === 'collapsed' && !isMobile;
-
+function CollapseButton() {
+  const { state, toggleSidebar, isMobile } = useSidebar();
+  const collapsed = state === 'collapsed' && !isMobile;
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton
-                size='lg'
-                className='data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground'
-              />
-            }
-          >
-            <Icons.account />
-            <span className='truncate'>Account</span>
-            <Icons.chevronsUpDown className='text-muted-foreground ml-auto size-4' />
-          </DropdownMenuTrigger>
-          {/* Desktop: opens to the right, bottom edge aligned with the content panel
-              (alignOffset -8); 8px gap when expanded, 16px off the icon rail.
-              Mobile: opens upwards inside the sheet. */}
-          <DropdownMenuContent
-            className={isMobile ? 'w-(--anchor-width) min-w-60' : 'w-64'}
-            side={isMobile ? 'top' : 'right'}
-            align={isMobile ? 'start' : 'end'}
-            sideOffset={isMobile ? 4 : railMenu ? 16 : 8}
-            alignOffset={isMobile ? 0 : -8}
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Account</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => router.push('/dashboard/settings')}>
-                <Icons.settings />
-                Settings
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <SidebarMenuButton
+      tooltip='Buka menu (Ctrl+B)'
+      className={itemClass}
+      onClick={toggleSidebar}
+      aria-expanded={!collapsed}
+    >
+      {collapsed ? <Icons.panelLeftOpen /> : <Icons.panelLeftClose />}
+      <span>{collapsed ? 'Buka menu' : 'Ciutkan menu'}</span>
+    </SidebarMenuButton>
+  );
+}
+
+const GUIDE = [
+  {
+    icon: Icons.dashboard,
+    title: 'Ringkasan',
+    body: 'Kondisi SPKLU se-Jawa Timur dan lima wilayah dengan peluang terbesar.'
+  },
+  {
+    icon: Icons.map,
+    title: 'Peta Potensi',
+    body: 'Seret peta, nyalakan lapisan, lalu klik titik kandidat untuk alasannya.'
+  },
+  {
+    icon: Icons.ranking,
+    title: 'Peringkat Lokasi',
+    body: 'Atur bobot penilaian; urutan kandidat langsung berubah.'
+  },
+  {
+    icon: Icons.zap,
+    title: 'Jaringan Listrik',
+    body: 'Beban tiap penyulang. Di atas 80% artinya perlu perluasan dulu.'
+  },
+  {
+    icon: Icons.pinPlus,
+    title: 'Simulasi Lokasi',
+    body: 'Seret kartu SPKLU ke peta. Skor dan balik modal dihitung ulang.'
+  }
+];
+
+function HelpDialog() {
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={<SidebarMenuButton tooltip='Bantuan & panduan' className={itemClass} />}
+      >
+        <Icons.help />
+        <span>Bantuan &amp; panduan</span>
+      </DialogTrigger>
+      <DialogContent className='sm:max-w-md'>
+        <DialogHeader>
+          <DialogTitle>Cara memakai SPARK Engine</DialogTitle>
+          <DialogDescription>
+            Angka pasti selalu dari data. Gambar stasiun hanya ilustrasi suasana.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className='flex flex-col gap-3'>
+          {GUIDE.map(({ icon: Icon, title, body }) => (
+            <li key={title} className='flex gap-3'>
+              <span className='bg-brand-blue-50 text-brand-blue-600 flex size-8 shrink-0 items-center justify-center rounded-lg'>
+                <Icon className='size-4' />
+              </span>
+              <div>
+                <p className='text-text-primary text-sm font-semibold'>{title}</p>
+                <p className='text-text-secondary text-xs leading-4'>{body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className='text-text-muted text-xs'>
+          Pintasan: <kbd className='font-semibold'>Ctrl+K</kbd> cari menu,{' '}
+          <kbd className='font-semibold'>Ctrl+B</kbd> ciutkan menu,{' '}
+          <kbd className='font-semibold'>/</kbd> cari lokasi.
+        </p>
+      </DialogContent>
+    </Dialog>
   );
 }

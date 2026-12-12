@@ -1,0 +1,292 @@
+/* SPARK Engine — tokens from Figma "00 · Foundations".
+   Blue (PLN) = actions & identity, teal = supporting data.
+   Red/yellow/green are reserved for grid status so each colour keeps one meaning. */
+[data-theme='spark'] {
+  /* Brand */
+  --brand-blue-700: #005e9e;
+  --brand-blue-600: #0077c8;
+  --brand-blue-500: #00a2e9;
+  --brand-blue-100: #ddf2fc;
+  --brand-blue-50: #f0f9fe;
+  --brand-teal-600: #0b8f8a;
+  --brand-teal-500: #14b3a9;
+  --brand-teal-100: #dcf5f2;
+  --brand-yellow: #ffc20e;
+
+  /* Recommendation categories */
+  --rec-invest: #2f9e55;
+  --rec-invest-text: #1f7a3f;
+  --rec-invest-bg: #e6f5ea;
+  --rec-partner: #e8a400;
+  --rec-partner-text: #8a6100;
+  --rec-partner-bg: #fff5d9;
+  --rec-optimize: #3d8fd9;
+  --rec-optimize-text: #1d5f9e;
+  --rec-optimize-bg: #e3f0fb;
+  --rec-explore: #7a8699;
+  --rec-explore-text: #4f5e73;
+  --rec-explore-bg: #eef1f5;
+
+  /* Grid status (load) */
+  --status-ok: #2f9e55;
+  --status-ok-text: #1f7a3f;
+  --status-ok-bg: #e6f5ea;
+  --status-warn: #e8a400;
+  --status-warn-text: #8a6100;
+  --status-warn-bg: #fff5d9;
+  --status-critical: #d93636;
+  --status-critical-text: #b42323;
+  --status-critical-bg: #fce9e9;
+
+  /* Neutrals */
+  --text-primary: #122236;
+  --text-secondary: #4f5e73;
+  --text-muted: #7a889b;
+  --border-strong: #c7d1dc;
+  --border-default: #e1e7ee;
+  --bg-ground: #f3f6f9;
+  --bg-subtle: #f7f9fb;
+  --bg-surface: #ffffff;
+  --bg-illustration: #eaf0f6;
+
+  /* Map (light OSM) & demand scale */
+  --map-land: #f2f0eb;
+  --map-water: #c6e2ee;
+  --map-park: #d9edd1;
+  --map-residential: #ece9e2;
+  --map-building: #e3ded4;
+  --map-road: #ffffff;
+  --map-road-major: #fbe5b4;
+  --map-road-casing: #ddd5c6;
+  --map-rail: #cfc9bd;
+  --map-label: #66707c;
+  --map-label-halo: #ffffff;
+  --map-rec-invest: #a6d08e;
+  --map-rec-partner: #f5e38c;
+  --map-rec-optimize: #bed8f2;
+  --map-rec-explore: #e3e7ec;
+  --demand-1: #eaf5fc;
+  --demand-2: #c3e4f7;
+  --demand-3: #86c8ee;
+  --demand-4: #35a3e2;
+  --demand-5: #0a72bf;
+
+  /* shadcn semantic tokens */
+  --background: var(--bg-ground);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand-blue-600);
+  --primary-foreground: #ffffff;
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-ground);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--brand-blue-50);
+  --accent-foreground: var(--brand-blue-700);
+  --destructive: var(--status-critical);
+  --destructive-foreground: #ffffff;
+  --border: var(--border-default);
+  --input: var(--border-strong);
+  --ring: var(--brand-blue-600);
+  --chart-1: var(--brand-blue-600);
+  --chart-2: var(--brand-blue-500);
+  --chart-3: var(--brand-teal-500);
+  --chart-4: var(--border-strong);
+  --chart-5: var(--brand-yellow);
+  --sidebar: var(--bg-surface);
+  --sidebar-foreground: var(--text-secondary);
+  --sidebar-primary: var(--brand-blue-600);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--brand-blue-50);
+  --sidebar-accent-foreground: var(--brand-blue-700);
+  --sidebar-border: var(--border-default);
+  --sidebar-ring: var(--brand-blue-600);
+
+  --font-sans: var(--font-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: Georgia, serif;
+  --font-mono: ui-monospace, monospace;
+  --radius: 0.625rem;
+  --shadow-2xs: 0 1px 2px 0 rgb(18 34 54 / 0.04);
+  --shadow-xs: 0 1px 2px 0 rgb(18 34 54 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(18 34 54 / 0.06), 0 1px 2px -1px rgb(18 34 54 / 0.06);
+  --shadow: 0 1px 3px 0 rgb(18 34 54 / 0.08), 0 1px 2px -1px rgb(18 34 54 / 0.08);
+  --shadow-md: 0 4px 12px -2px rgb(18 34 54 / 0.08), 0 2px 4px -2px rgb(18 34 54 / 0.06);
+  --shadow-lg: 0 12px 28px -6px rgb(18 34 54 / 0.14), 0 4px 8px -4px rgb(18 34 54 / 0.08);
+  --shadow-xl: 0 20px 40px -8px rgb(18 34 54 / 0.18), 0 8px 16px -8px rgb(18 34 54 / 0.1);
+  --shadow-2xl: 0 28px 56px -12px rgb(18 34 54 / 0.25);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+
+  /* Motion (emil-design-eng): strong ease-out for UI, ease-in-out for on-screen movement */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The design ships light only; dark keeps the same hues on a deep navy ground. */
+[data-theme='spark'].dark {
+  --text-primary: #e8eef5;
+  --text-secondary: #a9b6c6;
+  --text-muted: #7d8ba0;
+  --border-strong: #3a4a60;
+  --border-default: #263449;
+  --bg-ground: #0b1522;
+  --bg-subtle: #121e2e;
+  --bg-surface: #15202f;
+  --bg-illustration: #1a2738;
+  --brand-blue-50: #0f2a42;
+  --brand-blue-100: #133652;
+  --brand-blue-700: #6cc0f5;
+  --brand-teal-100: #0f3532;
+  --rec-invest-bg: #143223;
+  --rec-invest-text: #6fd08f;
+  --rec-partner-bg: #3a2e0c;
+  --rec-partner-text: #f2c24f;
+  --rec-optimize-bg: #12304d;
+  --rec-optimize-text: #8cc3f2;
+  --rec-explore-bg: #222d3c;
+  --rec-explore-text: #b0bccb;
+  --status-ok-bg: #143223;
+  --status-ok-text: #6fd08f;
+  --status-warn-bg: #3a2e0c;
+  --status-warn-text: #f2c24f;
+  --status-critical-bg: #3d1818;
+  --status-critical-text: #f08a8a;
+  --map-land: #1b2430;
+  --map-water: #1d3a4d;
+  --map-park: #1e3326;
+  --map-residential: #1f2834;
+  --map-building: #263141;
+  --map-road: #2c3847;
+  --map-road-major: #4b4431;
+  --map-road-casing: #18212c;
+  --map-rail: #333e4c;
+  --map-label: #98a6b6;
+  --map-label-halo: #0f1722;
+  --map-rec-invest: #2f5a2a;
+  --map-rec-partner: #5c5220;
+  --map-rec-optimize: #24425f;
+  --map-rec-explore: #2a3340;
+  --primary: #1a8fe0;
+  --ring: #1a8fe0;
+  --sidebar-primary: #1a8fe0;
+}
+
+[data-theme='spark'] {
+  @theme inline {
+    --color-brand-blue-700: var(--brand-blue-700);
+    --color-brand-blue-600: var(--brand-blue-600);
+    --color-brand-blue-500: var(--brand-blue-500);
+    --color-brand-blue-100: var(--brand-blue-100);
+    --color-brand-blue-50: var(--brand-blue-50);
+    --color-brand-teal-600: var(--brand-teal-600);
+    --color-brand-teal-500: var(--brand-teal-500);
+    --color-brand-teal-100: var(--brand-teal-100);
+    --color-brand-yellow: var(--brand-yellow);
+
+    --color-rec-invest: var(--rec-invest);
+    --color-rec-invest-text: var(--rec-invest-text);
+    --color-rec-invest-bg: var(--rec-invest-bg);
+    --color-rec-partner: var(--rec-partner);
+    --color-rec-partner-text: var(--rec-partner-text);
+    --color-rec-partner-bg: var(--rec-partner-bg);
+    --color-rec-optimize: var(--rec-optimize);
+    --color-rec-optimize-text: var(--rec-optimize-text);
+    --color-rec-optimize-bg: var(--rec-optimize-bg);
+    --color-rec-explore: var(--rec-explore);
+    --color-rec-explore-text: var(--rec-explore-text);
+    --color-rec-explore-bg: var(--rec-explore-bg);
+
+    --color-status-ok: var(--status-ok);
+    --color-status-ok-text: var(--status-ok-text);
+    --color-status-ok-bg: var(--status-ok-bg);
+    --color-status-warn: var(--status-warn);
+    --color-status-warn-text: var(--status-warn-text);
+    --color-status-warn-bg: var(--status-warn-bg);
+    --color-status-critical: var(--status-critical);
+    --color-status-critical-text: var(--status-critical-text);
+    --color-status-critical-bg: var(--status-critical-bg);
+
+    --color-text-primary: var(--text-primary);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-muted: var(--text-muted);
+    --color-border-strong: var(--border-strong);
+    --color-border-default: var(--border-default);
+    --color-bg-ground: var(--bg-ground);
+    --color-bg-subtle: var(--bg-subtle);
+    --color-bg-surface: var(--bg-surface);
+    --color-bg-illustration: var(--bg-illustration);
+
+    --color-map-land: var(--map-land);
+    --color-map-water: var(--map-water);
+    --color-map-park: var(--map-park);
+    --color-map-rec-invest: var(--map-rec-invest);
+    --color-map-rec-partner: var(--map-rec-partner);
+    --color-map-rec-optimize: var(--map-rec-optimize);
+    --color-map-rec-explore: var(--map-rec-explore);
+    --color-demand-1: var(--demand-1);
+    --color-demand-2: var(--demand-2);
+    --color-demand-3: var(--demand-3);
+    --color-demand-4: var(--demand-4);
+    --color-demand-5: var(--demand-5);
+
+    --ease-out: var(--ease-out);
+    --ease-in-out: var(--ease-in-out);
+    --ease-drawer: var(--ease-drawer);
+  }
+}
+
+/* Drawers that preview their effect live (Atur bobot) keep the page readable behind them */
+[data-theme='spark'] [data-slot='sheet-overlay']:has(~ [data-live-preview]) {
+  background-color: color-mix(in oklab, var(--text-primary) 8%, transparent);
+  backdrop-filter: none;
+}
+
+/* Pressable things answer the press (emil-design-eng: scale 0.97 on :active) */
+[data-theme='spark'] [data-slot='button']:not(:disabled):active {
+  scale: 0.97;
+}
+
+/* MapLibre: "Ctrl + scroll to zoom" hint in the SPARK look (dim + one pill, fades) */
+[data-theme='spark'] .maplibregl-cooperative-gesture-screen {
+  background: color-mix(in oklab, var(--text-primary) 35%, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 200ms var(--ease-out);
+}
+[data-theme='spark'] .maplibregl-cooperative-gesture-screen .maplibregl-desktop-message,
+[data-theme='spark'] .maplibregl-cooperative-gesture-screen .maplibregl-mobile-message {
+  background: var(--card);
+  border-radius: 9999px;
+  padding: 0.5rem 1rem;
+  box-shadow: 0 6px 16px rgb(16 32 51 / 0.14);
+}
+[data-theme='spark'] .maplibregl-canvas:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+  outline-offset: -3px;
+}
+
+/* Switch: shadcn's thumb sits flush against the track edge, which reads as off-centre. Give
+   the track a 2 px inner gap so the thumb is centred with even space on every side (same
+   16 px thumb and 14 px travel, so the primitive's own translate still lines up). */
+[data-theme='spark'] [data-slot='switch'][data-size='default'] {
+  height: 22px;
+  width: 36px;
+  padding: 2px;
+}
+[data-theme='spark'] [data-slot='switch-thumb'] {
+  /* white in light and dark: the dark-mode card colour would vanish on the dark track */
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(16 32 51 / 0.2);
+  transition:
+    translate 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}

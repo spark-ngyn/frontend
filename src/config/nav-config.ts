@@ -35,58 +35,42 @@ import { NavGroup } from '@/types';
  */
 export const navGroups: NavGroup[] = [
   {
-    label: 'Overview',
+    label: 'Menu utama',
     items: [
       {
-        title: 'Dashboard',
-        url: '/dashboard/overview',
+        title: 'Ringkasan',
+        url: '/dashboard/ringkasan',
         icon: 'dashboard',
-        isActive: false,
-        shortcut: ['d', 'd'],
-        items: []
-      },
-
-      {
-        title: 'Product',
-        url: '/dashboard/product',
-        icon: 'product',
-        shortcut: ['p', 'p'],
-        isActive: false,
+        shortcut: ['g', 'r'],
         items: []
       },
       {
-        title: 'Users',
-        url: '/dashboard/users',
-        icon: 'teams',
-        shortcut: ['u', 'u'],
-        isActive: false,
+        title: 'Peta Potensi',
+        url: '/dashboard/peta',
+        icon: 'map',
+        shortcut: ['g', 'p'],
         items: []
-      }
-    ]
-  },
-  {
-    label: '',
-    items: [
+      },
       {
-        title: 'Account',
-        url: '#',
-        icon: 'account',
-        isActive: true,
-        items: [
-          {
-            title: 'Settings',
-            url: '/dashboard/settings',
-            icon: 'settings',
-            shortcut: ['s', 's']
-          },
-
-          {
-            title: 'Login',
-            shortcut: ['l', 'l'],
-            url: '/',
-            icon: 'login'
-          }
-        ]
+        title: 'Peringkat Lokasi',
+        url: '/dashboard/peringkat',
+        icon: 'ranking',
+        shortcut: ['g', 'k'],
+        items: []
+      },
+      {
+        title: 'Jaringan Listrik',
+        url: '/dashboard/jaringan',
+        icon: 'zap',
+        shortcut: ['g', 'j'],
+        items: []
+      },
+      {
+        title: 'Simulasi Lokasi',
+        url: '/dashboard/simulasi',
+        icon: 'pinPlus',
+        shortcut: ['g', 's'],
+        items: []
       }
     ]
   }

@@ -53,9 +53,9 @@ export default function PageContainer({
   return (
     // The layout's page scroller is the only scroll container; flex-1 lets table, chat and
     // kanban pages fill the panel while long pages simply grow and scroll
-    <div className='flex min-w-0 flex-1 flex-col p-4 md:p-6'>
+    <div className='flex min-w-0 flex-1 flex-col px-4 pt-6 pb-8 md:px-8'>
       {hasHeader && (
-        <div className='mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3'>
+        <div className='mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3'>
           <Heading
             title={pageTitle ?? ''}
             description={pageDescription ?? ''}

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 // (not-found.tsx, error.tsx, maintenance), access fallbacks and the Elements showcase.
 
 const dashboardLink = (
-  <Link href='/dashboard/overview' className={cn(buttonVariants())}>
+  <Link href='/dashboard/ringkasan' className={cn(buttonVariants())}>
     Back to dashboard
   </Link>
 );
@@ -67,7 +67,7 @@ export function ErrorState({
               {retrying ? 'Retrying…' : 'Try again'}
             </Button>
           )}
-          <Link href='/dashboard/overview' className={cn(buttonVariants({ variant: 'outline' }))}>
+          <Link href='/dashboard/ringkasan' className={cn(buttonVariants({ variant: 'outline' }))}>
             Back to dashboard
           </Link>
         </>
