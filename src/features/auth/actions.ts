@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import {
   DEMO_SESSION,
   SESSION_COOKIE,
-  SESSION_MAX_AGE,
+  REMEMBER_MAX_AGE,
   checkCredentials,
   safeNext
 } from './session';
@@ -13,12 +13,13 @@ import {
 export type LoginResult = { error: string } | undefined;
 
 export async function login(input: {
-  username: string;
+  identifier: string;
   password: string;
+  remember: boolean;
   next?: string;
 }): Promise<LoginResult> {
-  if (!checkCredentials(input.username, input.password)) {
-    return { error: 'Nama pengguna atau kata sandi salah.' };
+  if (!checkCredentials(input.identifier, input.password)) {
+    return { error: 'Email atau kata sandi salah.' };
   }
   const store = await cookies();
   store.set(SESSION_COOKIE, DEMO_SESSION, {
@@ -26,7 +27,7 @@ export async function login(input: {
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: SESSION_MAX_AGE
+    ...(input.remember ? { maxAge: REMEMBER_MAX_AGE } : {})
   });
   redirect(safeNext(input.next));
 }

@@ -47,6 +47,10 @@
   --bg-ground: #f3f6f9;
   --bg-subtle: #f7f9fb;
   --bg-surface: #ffffff;
+  /* Text on the brand-blue photo panels (login) */
+  --text-on-dark: #ffffff;
+  --text-on-dark-muted: #b9d6ee;
+  --chip-dark: rgb(14 33 56 / 0.86);
   --bg-illustration: #eaf0f6;
 
   /* Map (light OSM) & demand scale */
@@ -213,6 +217,9 @@
     --color-text-primary: var(--text-primary);
     --color-text-secondary: var(--text-secondary);
     --color-text-muted: var(--text-muted);
+    --color-text-on-dark: var(--text-on-dark);
+    --color-text-on-dark-muted: var(--text-on-dark-muted);
+    --color-chip-dark: var(--chip-dark);
     --color-border-strong: var(--border-strong);
     --color-border-default: var(--border-default);
     --color-bg-ground: var(--bg-ground);

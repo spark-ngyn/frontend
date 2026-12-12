@@ -1,16 +1,23 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { Icons } from '@/components/icons';
-import { cn } from '@/lib/utils';
 import { LoginForm } from '@/features/auth/components/login-form';
+import { cn } from '@/lib/utils';
+import photo from '../../../public/login/spklu-center.webp';
 
 export const metadata: Metadata = {
   title: 'Masuk',
   robots: { index: false, follow: false }
 };
 
-// Hex outline for the brand panel's pattern (pointy-top, r = 28)
-const HEX = 'M0,-28 L24.25,-14 L24.25,14 L0,28 L-24.25,14 L-24.25,-14 Z';
+const STATS = [
+  { value: '22', label: 'kandidat lokasi' },
+  { value: '41.820', label: 'mobil listrik Jatim' },
+  { value: '5', label: 'wilayah prioritas' }
+];
 
+// Figma "03 · Login": Desktop 1440 × 900 (photo full-bleed, card on the right) and
+// HP 390 × 844 (photo on top, form in a sheet that slides over it).
 export default async function LoginPage({
   searchParams
 }: {
@@ -19,132 +26,120 @@ export default async function LoginPage({
   const { next } = await searchParams;
 
   return (
-    <main className='bg-background grid min-h-dvh lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]'>
-      <BrandPanel />
+    <main className='group/login bg-brand-blue-700 relative isolate flex min-h-dvh flex-col overflow-x-hidden lg:overflow-hidden'>
+      {/* ---------- photo + gradients ---------- */}
+      <div aria-hidden className='absolute inset-x-0 top-0 -z-10 h-[380px] lg:inset-0 lg:h-auto'>
+        <Image
+          src={photo}
+          alt=''
+          fill
+          priority
+          placeholder='blur'
+          sizes='100vw'
+          className='object-cover object-[7%_center] lg:object-center'
+        />
+        {/* HP: darken the status bar and fade into the sheet behind the logo */}
+        <div className='from-brand-blue-700/70 to-brand-blue-700/0 absolute inset-x-0 top-0 h-[70px] bg-gradient-to-b lg:hidden' />
+        <div className='from-brand-blue-700/0 via-brand-blue-700/85 to-brand-blue-700/90 absolute inset-x-0 top-[200px] h-[150px] bg-gradient-to-b via-75% lg:hidden' />
+        {/* Desktop: blue toward the card (right), the message (bottom) and the logo (top) */}
+        <div className='to-brand-blue-700 via-brand-blue-700/88 from-brand-blue-700/0 absolute inset-0 hidden bg-gradient-to-r from-50% via-64% lg:block' />
+        <div className='from-brand-blue-700/0 via-brand-blue-700/82 to-brand-blue-700/98 absolute inset-0 hidden bg-gradient-to-b from-50% via-72% lg:block' />
+        <div className='from-brand-blue-700/75 to-brand-blue-700/0 absolute inset-x-0 top-0 hidden h-[190px] bg-gradient-to-b lg:block' />
+      </div>
 
-      <section className='flex flex-col px-5 py-8 sm:px-10 lg:px-16'>
-        {/* Logo for phones and tablets, where the brand panel is hidden */}
-        <Brand className='lg:hidden' />
+      {/* ---------- top bar ---------- */}
+      {/* HP: with an error message the sheet rises 22 px so Masuk stays on screen (Figma "salah sandi") */}
+      <header className='flex h-[320px] shrink-0 items-end px-4 pb-10 max-lg:group-has-[[role=alert]]/login:h-[298px] lg:absolute lg:inset-x-0 lg:top-0 lg:h-auto lg:items-start lg:justify-between lg:px-12 lg:pt-7 lg:pb-0'>
+        <Brand />
+        <p className='bg-chip-dark text-text-on-dark hidden items-center gap-2 rounded-full border border-white/15 px-3 py-[7px] text-xs leading-4 font-semibold shadow-[0_6px_16px_rgb(0_0_0/0.3)] backdrop-blur-[4px] lg:mt-4 lg:flex'>
+          <span aria-hidden className='bg-status-ok size-2 rounded-full' />
+          Data per 30 Nov 2026
+        </p>
+      </header>
 
-        <div className='flex flex-1 items-center justify-center py-10'>
-          <div className='w-full max-w-[400px]'>
-            <div className='bg-card border-border-default rounded-2xl border p-6 shadow-sm sm:p-8 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none'>
-              <h1 className='text-text-primary text-2xl leading-8 font-bold tracking-[-0.01em]'>
-                Masuk ke SPARK Engine
-              </h1>
-              <p className='text-text-secondary mt-1.5 mb-7 text-sm leading-5'>
-                Gunakan akun tim perencana untuk membuka dashboard.
-              </p>
+      {/* ---------- content ---------- */}
+      <div className='flex flex-1 flex-col lg:min-h-dvh lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-14 lg:py-[120px] xl:pr-20'>
+        <Message />
+
+        <div className='flex flex-1 flex-col lg:mt-4 lg:block lg:flex-none'>
+          <section
+            aria-labelledby='login-title'
+            className={cn(
+              // HP: a sheet over the photo, reaching the bottom edge
+              'bg-card relative flex-1 rounded-t-[28px] px-6 pt-[26px] pb-[calc(24px+env(safe-area-inset-bottom))] shadow-[0_-10px_32px_rgb(0_8_26/0.45)]',
+              // Desktop: a floating card
+              'lg:w-[440px] lg:flex-none lg:rounded-[24px] lg:px-10 lg:pt-10 lg:pb-8 lg:shadow-[0_24px_64px_rgb(0_8_26/0.5)]'
+            )}
+          >
+            <div className='mx-auto flex w-full max-w-[440px] flex-col gap-4 lg:max-w-none lg:gap-[22px]'>
+              <div className='flex flex-col gap-1 lg:gap-1.5'>
+                <p className='text-brand-blue-600 text-[11px] leading-[14px] font-bold tracking-[0.1em] uppercase'>
+                  Akses internal PLN
+                </p>
+                <h1
+                  id='login-title'
+                  className='text-text-primary text-2xl leading-8 font-bold tracking-[-0.01em]'
+                >
+                  Masuk ke SPARK Engine
+                </h1>
+                <p className='text-text-secondary hidden text-sm leading-5 lg:block'>
+                  Gunakan akun PLN Anda.
+                </p>
+              </div>
               <LoginForm next={next} />
             </div>
-
-            <p className='bg-brand-blue-50 text-brand-blue-700 mt-5 flex items-start gap-2 rounded-xl px-3.5 py-3 text-[13px] leading-[18px]'>
-              <Icons.info className='mt-px size-4 shrink-0' />
-              <span>
-                Akun sementara untuk uji coba: nama pengguna <strong>admin</strong>, kata sandi{' '}
-                <strong>admin</strong>.
-              </span>
-            </p>
-          </div>
+          </section>
+          {/* Centred under the card, on the bottom edge */}
+          <p className='text-text-on-dark-muted absolute bottom-5 hidden w-[440px] text-center text-xs leading-4 lg:right-14 lg:block xl:right-20'>
+            © 2026 PLN UP3 Surabaya Barat · Versi 1.0
+          </p>
         </div>
-
-        <p className='text-text-muted text-center text-xs leading-4'>
-          © 2026 PLN UP3 Surabaya Barat · SPARK Engine
-        </p>
-      </section>
+      </div>
     </main>
   );
 }
 
-function Brand({ className, inverted }: { className?: string; inverted?: boolean }) {
+function Brand() {
   return (
-    <div className={cn('flex items-center gap-2.5', className)}>
-      <span
-        className={
-          inverted
-            ? 'text-brand-blue-700 flex size-10 items-center justify-center rounded-xl bg-white'
-            : 'bg-brand-blue-600 flex size-10 items-center justify-center rounded-xl text-white'
-        }
-      >
+    <div className='flex items-center gap-2.5 px-2 pt-1'>
+      <span className='bg-brand-blue-600 text-text-on-dark flex size-9 items-center justify-center rounded-[10px]'>
         <Icons.zap className='size-5' />
       </span>
       <span className='flex flex-col'>
-        <span
-          className={
-            inverted
-              ? 'text-base leading-[22px] font-bold text-white'
-              : 'text-text-primary text-base leading-[22px] font-bold'
-          }
-        >
+        <span className='text-text-on-dark text-base leading-[22px] font-bold tracking-[-0.005em]'>
           SPARK Engine
         </span>
-        <span
-          className={
-            inverted ? 'text-xs leading-4 text-white/70' : 'text-text-muted text-xs leading-4'
-          }
-        >
-          PLN UP3 Surabaya Barat
-        </span>
+        <span className='text-text-on-dark-muted text-xs leading-4'>PLN UP3 Surabaya Barat</span>
       </span>
     </div>
   );
 }
 
-const HIGHLIGHTS = [
-  { icon: 'map', text: 'Peta permintaan mobil listrik per area 500 m' },
-  { icon: 'ranking', text: 'Peringkat lokasi kandidat SPKLU dengan skor terukur' },
-  { icon: 'zap', text: 'Cek beban penyulang sebelum SPKLU dibangun' }
-] as const;
-
-function BrandPanel() {
+function Message() {
   return (
-    <aside className='bg-brand-blue-700 relative hidden overflow-hidden p-12 text-white lg:flex lg:flex-col xl:p-16'>
-      {/* Hex grid: the same 500 m cells the demand map uses */}
-      <svg aria-hidden className='absolute inset-0 size-full text-white' preserveAspectRatio='none'>
-        <defs>
-          <pattern id='login-hex' width='48.5' height='84' patternUnits='userSpaceOnUse'>
-            <path d={HEX} transform='translate(24.25 28)' fill='none' stroke='currentColor' />
-            <path d={HEX} transform='translate(0 70)' fill='none' stroke='currentColor' />
-            <path d={HEX} transform='translate(48.5 70)' fill='none' stroke='currentColor' />
-          </pattern>
-          <radialGradient id='login-fade' cx='78%' cy='72%' r='70%'>
-            <stop offset='0' stopColor='currentColor' stopOpacity='0.22' />
-            <stop offset='1' stopColor='currentColor' stopOpacity='0.03' />
-          </radialGradient>
-          <mask id='login-mask'>
-            <rect width='100%' height='100%' fill='url(#login-fade)' />
-          </mask>
-        </defs>
-        <rect width='100%' height='100%' fill='url(#login-hex)' mask='url(#login-mask)' />
-      </svg>
-      <div
-        aria-hidden
-        className='bg-brand-yellow absolute -right-24 -bottom-24 size-72 rounded-full opacity-20 blur-3xl'
-      />
-
-      <Brand inverted className='relative' />
-
-      <div className='relative mt-auto max-w-[460px]'>
-        <p className='text-brand-yellow text-xs leading-4 font-bold tracking-[0.08em] uppercase'>
-          Perencanaan SPKLU
-        </p>
-        <h2 className='mt-3 text-[32px] leading-[40px] font-bold tracking-[-0.015em] text-balance xl:text-4xl xl:leading-[44px]'>
-          Temukan lokasi SPKLU yang paling dibutuhkan warga.
-        </h2>
-        <ul className='mt-8 flex flex-col gap-3.5'>
-          {HIGHLIGHTS.map((h) => {
-            const Icon = Icons[h.icon];
-            return (
-              <li key={h.text} className='flex items-center gap-3 text-sm leading-5 text-white/85'>
-                <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/12'>
-                  <Icon className='size-4' />
-                </span>
-                {h.text}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </aside>
+    <div className='hidden max-w-[463px] flex-col gap-3.5 self-end lg:-mb-9 lg:flex'>
+      <p className='text-brand-yellow text-[11px] leading-[14px] font-bold tracking-[0.1em] uppercase'>
+        Perencanaan SPKLU · UP3 Surabaya Barat
+      </p>
+      <h2 className='text-text-on-dark text-[34px] leading-[42px] font-bold tracking-[-0.015em] xl:text-[40px] xl:leading-[48px]'>
+        Pilih lokasi SPKLU berikutnya dengan data.
+      </h2>
+      <dl className='flex pt-1.5'>
+        {STATS.map((s, i) => (
+          <div
+            key={s.label}
+            className={cn(
+              'flex flex-col-reverse gap-0.5 pr-7',
+              i > 0 && 'border-l border-white/18 pl-7'
+            )}
+          >
+            <dt className='text-text-on-dark-muted text-xs leading-4'>{s.label}</dt>
+            <dd className='text-text-on-dark text-xl leading-[26px] font-bold tracking-[-0.01em]'>
+              {s.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
