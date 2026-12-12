@@ -1,6 +1,7 @@
 'use client';
 
 import { Icons } from '@/components/icons';
+import { logout } from '@/features/auth/actions';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -200,8 +201,9 @@ function SearchBox() {
 
   const showList = open && results.length > 0;
 
+  // Hidden from lg to xl: next to the region breadcrumb it would push the profile menu off-screen
   return (
-    <div className='relative hidden w-[300px] md:block'>
+    <div className='relative hidden w-[300px] md:block lg:hidden xl:block'>
       <label className='bg-card border-border-default focus-within:border-brand-blue-600 focus-within:ring-ring/20 flex items-center gap-2 rounded-[10px] border px-3 py-[9px] transition-[border-color,box-shadow] duration-150 focus-within:ring-3'>
         <Icons.search className='text-text-muted size-[18px] shrink-0' />
         <span className='sr-only'>Cari kawasan, jalan, atau SPKLU</span>
@@ -408,7 +410,7 @@ function UserMenu() {
           {dark ? 'Tema terang' : 'Tema gelap'}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push('/')}>
+        <DropdownMenuItem onClick={() => void logout()}>
           <Icons.logout />
           Keluar
         </DropdownMenuItem>
