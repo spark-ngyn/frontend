@@ -233,28 +233,6 @@ export function LoginForm({ next }: { next?: string }) {
         )}
       </form.Subscribe>
 
-      <div className='hidden items-center gap-3 lg:flex' aria-hidden>
-        <span className='bg-border-default h-px flex-1' />
-        <span className='text-text-muted text-xs leading-4'>atau</span>
-        <span className='bg-border-default h-px flex-1' />
-      </div>
-
-      <button
-        type='button'
-        onClick={() =>
-          toast('SSO PLN belum tersambung', {
-            description: 'Untuk sementara, masuk dengan email atau NIP dan kata sandi.'
-          })
-        }
-        className={cn(
-          ACTION_BUTTON,
-          'border-border-strong bg-card text-text-primary hover:bg-bg-subtle border'
-        )}
-      >
-        Masuk dengan SSO PLN
-        <Icons.arrowRight className='size-4' />
-      </button>
-
       <p className='text-text-secondary text-center text-xs leading-4'>
         Belum punya akses?{' '}
         <button
