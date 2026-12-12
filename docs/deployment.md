@@ -1,6 +1,6 @@
 # Deployment
 
-The starter deploys to Vercel out of the box, or anywhere Docker runs. `next.config.ts` sets `output: 'standalone'`, so production builds are optimized for self-hosting.
+The app deploys to Vercel out of the box, or anywhere Docker runs. `next.config.ts` sets `output: 'standalone'`, so production builds are optimized for self-hosting.
 
 ## Vercel (Recommended)
 
@@ -14,12 +14,8 @@ For other platforms, see the [Next.js deployment docs](https://nextjs.org/docs/a
 
 Ensure these are set in your deployment platform:
 
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
-- `CLERK_SECRET_KEY`
 - All `NEXT_PUBLIC_*` variables for client-side access
-- `SENTRY_*` variables if using error tracking
 
-Sentry source maps are uploaded automatically in CI.
 
 ## Docker
 
@@ -30,22 +26,18 @@ Build the image:
 ```bash
 # Node.js
 docker build \
-  --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_xxxxx \
-  -t shadcn-dashboard .
+  -t spark-frontend .
 
 # OR Bun
 docker build -f Dockerfile.bun \
-  --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_xxxxx \
-  -t shadcn-dashboard .
+  -t spark-frontend .
 ```
 
 Run the container:
 
 ```bash
 docker run -d -p 3000:3000 \
-  -e NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_xxxxx \
-  -e CLERK_SECRET_KEY=sk_live_xxxxx \
   --restart unless-stopped \
-  --name shadcn-dashboard \
-  shadcn-dashboard
+  --name spark-frontend \
+  spark-frontend
 ```
