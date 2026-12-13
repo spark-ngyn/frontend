@@ -10,10 +10,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false }
 };
 
-const STATS = [
-  { value: '22', label: 'kandidat lokasi' },
-  { value: '41.820', label: 'mobil listrik Jatim' },
-  { value: '5', label: 'wilayah prioritas' }
+// The login page is public, so it says what the tool does, never internal figures
+const HIGHLIGHTS = [
+  { value: 'Peta 500 m', label: 'permintaan per area' },
+  { value: 'Skor 0–100', label: 'untuk tiap lokasi' },
+  { value: 'Cek jaringan', label: 'sebelum membangun' }
 ];
 
 // Figma "03 · Login": Desktop 1440 × 900 (photo full-bleed, card on the right) and
@@ -125,11 +126,11 @@ function Message() {
         Pilih lokasi SPKLU berikutnya dengan data.
       </h2>
       <dl className='flex pt-1.5'>
-        {STATS.map((s, i) => (
+        {HIGHLIGHTS.map((s, i) => (
           <div
             key={s.label}
             className={cn(
-              'flex flex-col-reverse gap-0.5 pr-7',
+              'flex shrink-0 flex-col-reverse gap-0.5 pr-7 whitespace-nowrap',
               i > 0 && 'border-l border-white/18 pl-7'
             )}
           >
