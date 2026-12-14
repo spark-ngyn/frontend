@@ -12,7 +12,9 @@ import { RecBadge } from '../components/badges';
 import { UTILIZATION_LABEL } from '../components/pins';
 import { EXISTING_STATIONS, feederStatus, getFeeder } from '../data/network';
 import { formatNumber } from '../lib/format';
+import { regionAt } from '../data/regions';
 import { distanceKm } from '../lib/geo';
+import { useSpark } from '../store';
 import type { ExistingStation, Recommendation, ScoredCandidate, Utilization } from '../types';
 import { DEMAND_LABEL, HEXES, REACH_RINGS, type Hex } from './data';
 
@@ -242,6 +244,9 @@ function CandidateBody({
   );
 }
 
+/** Candidates further than this are not "nearby" (most stations are outside UP3 Surabaya Barat). */
+const NEAR_CANDIDATE_KM = 8;
+
 const STATION_ADVICE: Record<Utilization, string> = {
   padat: 'Saran: tambah 2 mesin DC atau buka lokasi baru di dekatnya',
   normal: 'Saran: pertahankan, pantau antrean tiap bulan',
@@ -259,30 +264,35 @@ function StationBody({
   onClose: () => void;
   onSelectCandidate: (candidate: ScoredCandidate) => void;
 }) {
+  const { openArea } = useSpark();
+  /** Feeder data exists only for UP3 areas with detail data. */
+  const gridArea = regionAt(s.position);
   const tone = UTIL_CHIP[s.utilization];
   const tenMin = REACH_RINGS[1].r;
-  const evNearby = HEXES.filter(
-    (h) => Math.hypot(h.x - s.position.x, h.y - s.position.y) <= tenMin
-  ).reduce((sum, h) => sum + h.ev, 0);
+  const near = HEXES.filter((h) => Math.hypot(h.x - s.position.x, h.y - s.position.y) <= tenMin);
+  // The demand grid only covers UP3 areas with detail data; elsewhere there is no count to show
+  const evNearby = near.length > 0 ? near.reduce((sum, h) => sum + h.ev, 0) : null;
   const nearest = candidates
     .filter((c) => c.id !== s.id)
     .map((c) => ({ c, d: distanceKm(c.position, s.position) }))
+    .filter(({ d }) => d <= NEAR_CANDIDATE_KM)
     .toSorted((a, b) => a.d - b.d)[0];
 
   return (
     <>
       <CardHeader
         title={`SPKLU ${s.name}`}
-        subtitle={`${s.machines} mesin pengisian · beroperasi`}
+        subtitle={`${s.city}, ${s.province} · ${s.machines} mesin, hingga ${s.maxKw} kW`}
         onClose={onClose}
       />
       <div className='flex items-center gap-2.5'>
         <p className='flex items-end gap-0.5'>
           <AnimatedNumber
-            value={s.queuePct}
+            value={s.utilPct}
+            format={(v) => formatNumber(v, 1)}
             className={cn('text-[30px] leading-9 font-bold tracking-[-0.02em]', tone.text)}
           />
-          <span className='text-text-muted text-sm leading-5'>% waktu antre</span>
+          <span className='text-text-muted text-sm leading-5'>% waktu dipakai</span>
         </p>
         <span
           className={cn(
@@ -295,14 +305,20 @@ function StationBody({
         </span>
       </div>
       <div className='flex flex-col gap-2'>
-        <p className='text-text-secondary text-xs leading-4 font-semibold'>Kondisi sekitar</p>
+        <p className='text-text-secondary text-xs leading-4 font-semibold'>Perkiraan pemakaian</p>
         <ul className='flex flex-col gap-2'>
-          <Reason icon={<Icons.car />}>
-            {formatNumber(evNearby)} mobil listrik dalam 10 menit berkendara
+          <Reason icon={<Icons.zap />}>
+            ±{formatNumber(s.kwhPerMonth)} kWh per bulan, ±{formatNumber(s.sessionsPerDay, 1)}{' '}
+            pengisian per hari
           </Reason>
-          <Reason icon={<Icons.plug />}>
-            {s.machines} mesin, antre {s.queuePct}% dari jam operasi
+          <Reason icon={<Icons.clock />}>
+            {s.queuePct > 0 ? `Ada antrean ${s.queuePct}% dari jam operasi` : 'Jarang ada antrean'}
           </Reason>
+          {evNearby !== null && (
+            <Reason icon={<Icons.car />}>
+              {formatNumber(evNearby)} mobil listrik dalam 10 menit berkendara
+            </Reason>
+          )}
           {nearest && (
             <Reason icon={<Icons.pinPlus />}>
               Kandidat terdekat: {nearest.c.name} ({km(nearest.d)}, skor {nearest.c.score})
@@ -313,11 +329,24 @@ function StationBody({
       <p className='bg-brand-blue-50 text-brand-blue-700 rounded-[10px] px-2.5 py-2 text-xs leading-4 font-semibold'>
         {STATION_ADVICE[s.utilization]}
       </p>
+      <p className='text-text-muted text-xs leading-4'>
+        {s.source === 'osm'
+          ? 'Lokasi dari OpenStreetMap. '
+          : 'Lokasi dari daftar SPKLU PLN UID Jatim. '}
+        {s.approx && 'Titik perkiraan di tingkat kecamatan. '}
+        Angka pemakaian adalah perkiraan model.
+      </p>
       <div className={ACTIONS}>
-        <Link href='/dashboard/jaringan' className={cn(buttonVariants(), PRIMARY)}>
-          Lihat jaringan
-          <Icons.arrowRight />
-        </Link>
+        {gridArea && (
+          <Link
+            href='/dashboard/jaringan'
+            onClick={() => openArea(gridArea.id)}
+            className={cn(buttonVariants(), PRIMARY)}
+          >
+            Lihat jaringan
+            <Icons.arrowRight />
+          </Link>
+        )}
         {nearest && (
           <Button
             type='button'
@@ -356,7 +385,7 @@ function HexBody({
 }) {
   const growth = hex.ev - hex.prevEv;
   const growthPct = Math.round((growth / Math.max(1, hex.prevEv)) * 100);
-  const topPct = Math.max(1, Math.round((hex.rank / HEXES.length) * 100));
+  const topPct = Math.max(1, Math.round((hex.rank / hex.of) * 100));
   const station = EXISTING_STATIONS.map((s) => ({ s, d: distanceKm(s.position, hex) })).toSorted(
     (a, b) => a.d - b.d
   )[0];
@@ -373,7 +402,7 @@ function HexBody({
     <>
       <CardHeader
         title={`Area sekitar ${hex.area}`}
-        subtitle={`Grid 500 m · peringkat ${hex.rank} dari ${HEXES.length} area`}
+        subtitle={`Grid 500 m · peringkat ${hex.rank} dari ${hex.of} area`}
         onClose={onClose}
       />
       <div className='flex items-center gap-2.5'>

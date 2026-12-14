@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { CANDIDATES } from '@/features/spklu/data/candidates';
 import { EXISTING_STATIONS, NOTIFICATIONS, REGION_TREE } from '@/features/spklu/data/network';
+import { regionByUnit } from '@/features/spklu/data/regions';
 import { useSpark } from '@/features/spklu/store';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -77,12 +78,13 @@ function RegionSwitcher() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='min-w-48'>
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Kota / kabupaten</DropdownMenuLabel>
+            <DropdownMenuLabel>Provinsi</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={city.name}
               onValueChange={(name) => {
                 const next = REGION_TREE.cities.find((c) => c.name === name) ?? city;
-                setRegion({ level: 1, city: next.name, unit: next.units[0] });
+                const unit = next.units.find((u) => regionByUnit(u)) ?? next.units[0];
+                setRegion({ level: 1, city: next.name, unit });
               }}
             >
               {REGION_TREE.cities.map((c) => (
@@ -107,11 +109,17 @@ function RegionSwitcher() {
               value={region.unit}
               onValueChange={(unit) => setRegion({ ...region, level: 2, unit })}
             >
-              {city.units.map((u) => (
-                <DropdownMenuRadioItem key={u} value={u}>
-                  {u}
-                </DropdownMenuRadioItem>
-              ))}
+              {city.units.map((u) => {
+                const ready = Boolean(regionByUnit(u));
+                return (
+                  <DropdownMenuRadioItem key={u} value={u} disabled={!ready}>
+                    {u}
+                    {!ready && (
+                      <span className='text-text-muted ml-auto pl-3 text-[11px]'>segera</span>
+                    )}
+                  </DropdownMenuRadioItem>
+                );
+              })}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -141,7 +149,7 @@ const SEARCH_INDEX: SearchResult[] = [
   ...EXISTING_STATIONS.map((s) => ({
     id: `s-${s.id}`,
     title: `SPKLU ${s.name}`,
-    subtitle: `${s.machines} mesin · antre ${s.queuePct}% waktu`,
+    subtitle: `${s.city} · ${s.machines} mesin, hingga ${s.maxKw} kW`,
     href: `/dashboard/peta?fokus=${s.id}`,
     kind: 'spklu' as const
   }))
@@ -304,6 +312,7 @@ const TONE_DOT = {
 } as const;
 
 function NotificationBell() {
+  const { openArea } = useSpark();
   const [read, setRead] = useState<string[]>([]);
   const unread = NOTIFICATIONS.filter((n) => !read.includes(n.id)).length;
 
@@ -344,7 +353,10 @@ function NotificationBell() {
                 <Link
                   href={n.href}
                   aria-label={n.title}
-                  onClick={() => setRead((r) => [...new Set([...r, n.id])])}
+                  onClick={() => {
+                    setRead((r) => [...new Set([...r, n.id])]);
+                    if (n.region) openArea(n.region);
+                  }}
                   className='hover:bg-bg-subtle flex gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-150'
                 >
                   <span
@@ -390,7 +402,7 @@ function UserMenu() {
         </span>
         <span className='hidden flex-col text-xs leading-4 xl:flex'>
           <span className='text-text-primary font-semibold'>Tim Perencana</span>
-          <span className='text-text-muted'>UP3 Surabaya Barat</span>
+          <span className='text-text-muted'>Perencanaan SPKLU</span>
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' className='w-56'>

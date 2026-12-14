@@ -8,7 +8,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import { RecBadge } from '../components/badges';
 import { Meter } from '../components/meter';
-import { PRIORITY_REGIONS } from '../data/network';
+import { PRIORITY_AREAS, getProvince } from '../data/java';
 import { formatNumber } from '../lib/format';
 import { useRingkasanPeriod } from './period-context';
 
@@ -26,7 +26,7 @@ export function PriorityList({ selectedId, hoveredId, onHover, onSelect }: Prior
 
   return (
     <ol ref={ref} className='flex flex-col'>
-      {PRIORITY_REGIONS.map((region, i) => {
+      {PRIORITY_AREAS.map((region, i) => {
         const rank = i + 1;
         const selected = selectedId === region.id;
         const lead = rank === 1;
@@ -62,7 +62,9 @@ export function PriorityList({ selectedId, hoveredId, onHover, onSelect }: Prior
                   </span>
                   <RecBadge value={region.recommendation} />
                 </span>
-                <span className='text-text-secondary text-xs leading-4'>{region.note}</span>
+                <span className='text-text-secondary text-xs leading-4'>
+                  {getProvince(region.province).name} · {region.note}
+                </span>
               </span>
               <span className='flex w-16 shrink-0 flex-col items-end gap-1.5'>
                 <span className='flex items-end gap-0.5 whitespace-nowrap'>
@@ -107,10 +109,10 @@ export function EvGrowthCard() {
       />
       <div className='relative w-[190px] max-w-[55%]'>
         <p className='text-text-primary text-sm leading-5 font-semibold'>
-          {formatNumber(summary.evRegistered)} mobil listrik
+          {formatNumber(summary.evRegistered)} mobil listrik di Jawa
         </p>
         <p className='text-text-secondary text-xs leading-4'>
-          Naik {formatNumber(summary.evGrowthPct)}% setahun. SPKLU harus menyusul.
+          Perkiraan, naik {formatNumber(summary.evGrowthPct)}% setahun. SPKLU harus menyusul.
         </p>
       </div>
     </div>

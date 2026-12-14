@@ -20,7 +20,7 @@ interface PinExistingProps {
   size?: 'sm' | 'md';
 }
 
-/** Pin SPKLU Eksisting: biru normal, merah sering antre (>60%), abu sepi (<10%). */
+/** Pin SPKLU Eksisting: biru normal, merah sering antre (dipakai ≥18%), abu sepi (<5%). */
 export function PinExisting({ utilization, className, size = 'md' }: PinExistingProps) {
   return (
     <span

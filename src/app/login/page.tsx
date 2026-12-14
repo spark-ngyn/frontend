@@ -92,7 +92,7 @@ export default async function LoginPage({
           </section>
           {/* Centred under the card, on the bottom edge */}
           <p className='text-text-on-dark-muted absolute bottom-5 hidden w-[440px] text-center text-xs leading-4 lg:right-14 lg:block xl:right-20'>
-            © 2026 PLN UP3 Surabaya Barat · Versi 1.0
+            © 2026 PLN · Versi 1.0
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ function Brand() {
         <span className='text-text-on-dark text-base leading-[22px] font-bold tracking-[-0.005em]'>
           SPARK Engine
         </span>
-        <span className='text-text-on-dark-muted text-xs leading-4'>PLN UP3 Surabaya Barat</span>
+        <span className='text-text-on-dark-muted text-xs leading-4'>PLN · SPKLU Pulau Jawa</span>
       </span>
     </div>
   );
@@ -120,7 +120,7 @@ function Message() {
   return (
     <div className='hidden max-w-[463px] flex-col gap-3.5 self-end lg:-mb-9 lg:flex'>
       <p className='text-brand-yellow text-[11px] leading-[14px] font-bold tracking-[0.1em] uppercase'>
-        Perencanaan SPKLU · UP3 Surabaya Barat
+        Perencanaan SPKLU · Pulau Jawa
       </p>
       <h2 className='text-text-on-dark text-[34px] leading-[42px] font-bold tracking-[-0.015em] xl:text-[40px] xl:leading-[48px]'>
         Pilih lokasi SPKLU berikutnya dengan data.

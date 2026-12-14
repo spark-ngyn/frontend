@@ -3,7 +3,7 @@
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { motion, useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BASEMAP, MapCanvas, MapMarker, type MapHandle } from '../components/map-canvas';
 import type { MapGuide } from '../components/map-guide';
 
@@ -20,7 +20,8 @@ const GUIDE = {
     }
   ]
 } satisfies MapGuide;
-import { FEEDERS, SUBSTATIONS, feederStatus } from '../data/network';
+import { FEEDERS, SUBSTATIONS, feedersIn, feederStatus, substationsIn } from '../data/network';
+import { getRegion } from '../data/regions';
 import { formatPercent } from '../lib/format';
 import { kmToPx } from '../lib/geo';
 import type { Feeder, GridStatus, MapPoint } from '../types';
@@ -42,15 +43,13 @@ const FIT_PAD = 28;
 /** Room kept free at the bottom for the legend card, so no label opens underneath it. */
 const LEGEND_PAD = 128;
 const FLY_PAD = 96;
-const NETWORK_BOX = boxOf([
-  ...FEEDERS.flatMap((f) => f.path),
-  ...SUBSTATIONS.map((s) => s.position)
-]);
 
 /** Labels sit beside the route end, on the side away from the feeder's substation. */
 const LABEL_SIDE: Record<string, Side> = Object.fromEntries(
   FEEDERS.map((f) => {
-    const from = SUBSTATIONS.find((s) => s.name === f.substation)?.position ?? f.path[0];
+    const from =
+      SUBSTATIONS.find((s) => s.region === f.region && s.name === f.substation)?.position ??
+      f.path[0];
     const dx = f.labelAt.x - from.x;
     const dy = f.labelAt.y - from.y;
     const side: Side =
@@ -80,8 +79,13 @@ function labelBox(f: Feeder, zoom: number): Box {
 }
 
 /** Opening view: every feeder, substation and label in a w × h map. */
-function fitView(w: number, h: number) {
-  let box = NETWORK_BOX;
+function fitView(w: number, h: number, region: string) {
+  const feeders = feedersIn(region);
+  const network = boxOf([
+    ...feeders.flatMap((f) => f.path),
+    ...substationsIn(region).map((s) => s.position)
+  ]);
+  let box = network;
   let zoom = 1;
   // Label size depends on zoom and zoom on the box: a few rounds settle it.
   for (let i = 0; i < 3; i++) {
@@ -89,15 +93,17 @@ function fitView(w: number, h: number) {
       (w - 2 * FIT_PAD) / (box.x1 - box.x0),
       (h - 2 * FIT_PAD - LEGEND_PAD) / (box.y1 - box.y0)
     );
-    box = FEEDERS.map((f) => labelBox(f, zoom)).reduce(
-      (b, l) => ({
-        x0: Math.min(b.x0, l.x0),
-        y0: Math.min(b.y0, l.y0),
-        x1: Math.max(b.x1, l.x1),
-        y1: Math.max(b.y1, l.y1)
-      }),
-      NETWORK_BOX
-    );
+    box = feeders
+      .map((f) => labelBox(f, zoom))
+      .reduce(
+        (b, l) => ({
+          x0: Math.min(b.x0, l.x0),
+          y0: Math.min(b.y0, l.y0),
+          x1: Math.max(b.x1, l.x1),
+          y1: Math.max(b.y1, l.y1)
+        }),
+        network
+      );
   }
   const y = (box.y0 + box.y1) / 2 + LEGEND_PAD / 2 / zoom;
   return { center: { x: (box.x0 + box.x1) / 2, y }, zoom };
@@ -131,6 +137,8 @@ const TRAFOS = FEEDERS.reduce<{ key: string; feeder: Feeder; at: MapPoint }[]>((
 }, []);
 
 interface NetworkMapProps {
+  /** UP3 area whose network opens in view. */
+  region: string;
   selectedId: string;
   onSelect: (id: string) => void;
   filter: GridStatus | null;
@@ -138,7 +146,10 @@ interface NetworkMapProps {
 }
 
 /** Peta jaringan: feeders coloured by load, clickable; the selected one shows a current flow. */
-export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkMapProps) {
+export function NetworkMap({ region, selectedId, onSelect, filter, className }: NetworkMapProps) {
+  const feeders = useMemo(() => feedersIn(region), [region]);
+  const substations = useMemo(() => substationsIn(region), [region]);
+  const areaTrafos = useMemo(() => TRAFOS.filter((t) => t.feeder.region === region), [region]);
   const mapRef = useRef<MapHandle>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const shownId = useRef(selectedId);
@@ -149,7 +160,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
   const measure = (node: HTMLDivElement | null) => {
     boxRef.current = node;
     if (node && !view && node.clientWidth > 0)
-      setView(fitView(node.clientWidth, node.clientHeight));
+      setView(fitView(node.clientWidth, node.clientHeight, region));
   };
 
   // Fly to the selected feeder only when it changes: the design opens on the whole network.
@@ -157,7 +168,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
   useEffect(() => {
     if (shownId.current === selectedId) return;
     shownId.current = selectedId;
-    const f = FEEDERS.find((o) => o.id === selectedId);
+    const f = feeders.find((o) => o.id === selectedId);
     const box = boxRef.current;
     if (!f || !box || !view) return;
     const b = boxOf(f.path);
@@ -167,11 +178,11 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
     );
     const zoom = Math.min(1.4, Math.max(view.zoom, fit));
     mapRef.current?.flyTo({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, zoom);
-  }, [selectedId, view]);
+  }, [selectedId, view, feeders]);
 
   const visible = (f: Feeder) => filter === null || feederStatus(f.loadPct) === filter;
   // Selected feeder last so it draws on top
-  const ordered = FEEDERS.toSorted(
+  const ordered = feeders.toSorted(
     (a, b) => Number(a.id === selectedId) - Number(b.id === selectedId)
   );
 
@@ -186,7 +197,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
           initialView={view}
           minZoom={Math.min(0.6, view.zoom)}
           maxZoom={4}
-          ariaLabel='Peta jaringan penyulang UP3 Surabaya Barat'
+          ariaLabel={`Peta jaringan penyulang ${getRegion(region).unit}`}
           guide={GUIDE}
           className='size-full'
           overlay={<Legend />}
@@ -252,7 +263,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
             })}
           </svg>
 
-          {TRAFOS.map(({ key, feeder, at }) => (
+          {areaTrafos.map(({ key, feeder, at }) => (
             <MapMarker key={key} at={at} interactive={false}>
               <span
                 aria-hidden
@@ -265,7 +276,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
             </MapMarker>
           ))}
 
-          {SUBSTATIONS.map((s) => (
+          {substations.map((s) => (
             <MapMarker key={s.id} at={s.position} interactive={false} className='z-10'>
               <span className='bg-text-primary text-bg-surface flex items-center gap-1.5 rounded-lg py-[5px] pr-2 pl-1.5 text-xs leading-4 font-semibold whitespace-nowrap shadow-sm'>
                 <Icons.zap className='text-brand-yellow size-3.5' />
@@ -274,7 +285,7 @@ export function NetworkMap({ selectedId, onSelect, filter, className }: NetworkM
             </MapMarker>
           ))}
 
-          {FEEDERS.map((f) => {
+          {feeders.map((f) => {
             const status = feederStatus(f.loadPct);
             const selected = f.id === selectedId;
             const shown = visible(f);

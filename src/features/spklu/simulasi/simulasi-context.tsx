@@ -6,6 +6,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -13,11 +14,14 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import type { MapHandle } from '../components/map-canvas';
+import { getCandidate } from '../data/candidates';
 import { formatNumber, formatRupiahBillion } from '../lib/format';
 import { useSpark } from '../store';
 import type { MapPoint } from '../types';
 import {
-  DEFAULT_SCENARIO,
+  defaultScenario,
+  placeBounds,
+  type PlaceBounds,
   STATION_TYPES,
   clampToBounds,
   placeOf,
@@ -101,6 +105,8 @@ interface SimulasiState {
   setArmedType: (t: StationType | null) => void;
   dropTarget: StationType | null;
   setDropTarget: (t: StationType | null) => void;
+  /** Where a station may stand in the current UP3 area. */
+  bounds: PlaceBounds;
   mapRef: React.RefObject<MapHandle | null>;
   mapBoxRef: React.RefObject<HTMLDivElement | null>;
   mapCenterWorld: () => MapPoint | null;
@@ -128,16 +134,36 @@ export function headline(note: ChangeNote) {
   return sign === 'tetap' ? `Skor tetap ${note.to}` : `Skor ${sign} ${note.from} → ${note.to}`;
 }
 
-export function SimulasiProvider({
-  candidateId,
-  children
-}: {
+interface ProviderProps {
   candidateId?: string;
   children: React.ReactNode;
-}) {
+}
+
+/** One simulation per UP3 area: switching area in the header starts over there. */
+export function SimulasiProvider({ candidateId, children }: ProviderProps) {
+  const { area, openArea } = useSpark();
+  const candidate = candidateId ? getCandidate(candidateId) : undefined;
+  // A candidate from another area (e.g. "Simulasikan" from search): switch to its area first
+  useEffect(() => {
+    if (candidate && candidate.region !== area.id) openArea(candidate.region);
+  }, [candidate, area.id, openArea]);
+  const fromCandidate = candidate?.region === area.id ? candidateId : undefined;
+  return (
+    <AreaSimulasiProvider key={area.id} region={area.id} candidateId={fromCandidate}>
+      {children}
+    </AreaSimulasiProvider>
+  );
+}
+
+function AreaSimulasiProvider({
+  region,
+  candidateId,
+  children
+}: ProviderProps & { region: string }) {
   const { weights } = useSpark();
+  const bounds = useMemo(() => placeBounds(region), [region]);
   const [baseline] = useState<Scenario>(
-    () => (candidateId && scenarioFromCandidate(candidateId)) || DEFAULT_SCENARIO
+    () => (candidateId && scenarioFromCandidate(candidateId)) || defaultScenario(region)
   );
   const [scenario, setScenario] = useState<Scenario>(baseline);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -250,7 +276,7 @@ export function SimulasiProvider({
   const placeStation = useCallback(
     (type: StationType, point: MapPoint, source: ChangeSource = 'pointer') => {
       const meta = STATION_TYPES[type];
-      const position = clampToBounds(point);
+      const position = clampToBounds(point, bounds);
       commit(
         { ...scenarioRef.current, placed: true, type, dc: meta.dc, ac: meta.ac, position },
         `setelah ${meta.label} ditempatkan di ${placeOf(position).label}`,
@@ -258,7 +284,7 @@ export function SimulasiProvider({
       );
       setArmedType(null);
     },
-    [commit]
+    [commit, bounds]
   );
 
   const removeStation = useCallback(() => {
@@ -376,6 +402,7 @@ export function SimulasiProvider({
     setArmedType,
     dropTarget,
     setDropTarget,
+    bounds,
     mapRef,
     mapBoxRef,
     mapCenterWorld,

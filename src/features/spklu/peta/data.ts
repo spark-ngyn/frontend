@@ -2,7 +2,9 @@
 // "belum terlayani" area. Built from real coordinates and converted to world pixels
 // (lib/geo.ts), so they sit on the right streets of the OpenStreetMap basemap.
 import { EXISTING_STATIONS } from '../data/network';
-import { WORLD, at, distanceKm, kmToPx, pxToLngLat } from '../lib/geo';
+import { REGION_DATA } from '../data/region-data';
+import { PILOT_REGION_ID, getRegion, regionFrame } from '../data/regions';
+import { at, distanceKm, kmToPx, pxToLngLat } from '../lib/geo';
 import type { MapPoint } from '../types';
 
 export type LayerKey =
@@ -31,7 +33,11 @@ export const LAYER_SECTIONS: { title: string; layers: LayerDef[] }[] = [
   {
     title: 'Pasokan',
     layers: [
-      { key: 'existing', label: 'SPKLU yang sudah ada', hint: 'Milik PLN dan swasta' },
+      {
+        key: 'existing',
+        label: 'SPKLU yang sudah ada',
+        hint: 'Seluruh Jawa, perkecil peta untuk melihat'
+      },
       { key: 'unserved', label: 'Area belum terlayani', hint: 'Lebih dari 10 menit ke SPKLU' }
     ]
   },
@@ -55,9 +61,6 @@ export const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   reach: false
 };
 
-/** Whole UP3 Surabaya Barat in view at load: ~1200 world px across an ~800 px wide map. */
-export const INITIAL_VIEW = { center: at(-7.268, 112.6675), zoom: 0.66 };
-
 export interface Bounds {
   x0: number;
   y0: number;
@@ -77,13 +80,17 @@ const PITCH = kmToPx(0.5);
 /** Hexagon circumradius in world px. */
 export const HEX_R = PITCH / Math.sqrt(3);
 const ROW = HEX_R * 1.5;
-const rowShift = (row: number) => (row % 2 === 1 ? PITCH / 2 : 0);
+const rowShift = (row: number) => (Math.abs(row) % 2 === 1 ? PITCH / 2 : 0);
 
 /** Demand level (1–5) in words. */
 export const DEMAND_LABEL = ['', 'Sangat sedikit', 'Sedikit', 'Sedang', 'Padat', 'Sangat padat'];
 
 export interface Hex {
   id: number;
+  /** UP3 area id (data/regions.ts). */
+  region: string;
+  /** Hexagons in the same area (for "peringkat 3 dari 812"). */
+  of: number;
   x: number;
   y: number;
   points: string;
@@ -93,12 +100,12 @@ export interface Hex {
   prevEv: number;
   /** Nearest kelurahan / kawasan, for the tooltip and card. */
   area: string;
-  /** 1 = most EV owners of all hexagons this month. */
+  /** 1 = most EV owners of all hexagons in the area this month. */
   rank: number;
 }
 
 /** UP3 Surabaya Barat on land: no sea, no Teluk Lamong port, no Margomulyo industrial corner. */
-function onLand(lat: number, lng: number) {
+function pilotOnLand(lat: number, lng: number) {
   if (lng < 112.6 || lng > 112.735 || lat < -7.32 || lat > -7.215) return false;
   if (lat > -7.225 && lng > 112.655) return false;
   return !(lat > -7.235 && lng > 112.7);
@@ -120,7 +127,7 @@ const blob = (lat: number, lng: number, sx: number, sy: number, a: number): Blob
 });
 
 // Where EV owners live: dense estates in the middle and south-east, thin in the north-west.
-const BLOBS: Blob[] = [
+const PILOT_BLOBS: Blob[] = [
   blob(-7.2875, 112.648, 1.4, 1, 0.95), // Citraland, G-Walk
   blob(-7.287, 112.672, 1.1, 0.9, 1), // Pakuwon, Lontar
   blob(-7.2815, 112.7, 1.6, 0.9, 0.95), // Darmo Permai, Kupang, Darmo Satelit
@@ -145,7 +152,7 @@ const BASE = 0.08;
 const MIN_FIELD = 0.115;
 
 /** Kelurahan / kawasan centres (real coordinates) used to name a hexagon. */
-const AREAS: [name: string, lat: number, lng: number][] = [
+const PILOT_AREAS: [name: string, lat: number, lng: number][] = [
   ['Citraland', -7.2871, 112.6404],
   ['G-Walk Citraland', -7.2879, 112.6554],
   ['Lidah Kulon', -7.2997, 112.6555],
@@ -181,12 +188,18 @@ const AREAS: [name: string, lat: number, lng: number][] = [
   ['Bangkingan', -7.3165, 112.6625],
   ['Sumur Welut', -7.318, 112.6475]
 ];
-const AREA_POINTS = AREAS.map(([name, lat, lng]) => ({ name, at: at(lat, lng) }));
+interface AreaPoint {
+  name: string;
+  at: MapPoint;
+}
 
-function nearestArea(p: MapPoint) {
-  let best = AREA_POINTS[0];
+const areaPoints = (areas: [string, number, number][]): AreaPoint[] =>
+  areas.map(([name, lat, lng]) => ({ name, at: at(lat, lng) }));
+
+function nearestArea(p: MapPoint, points: AreaPoint[]) {
+  let best = points[0];
   let bestD = Infinity;
-  for (const a of AREA_POINTS) {
+  for (const a of points) {
     const d = (a.at.x - p.x) ** 2 + (a.at.y - p.y) ** 2;
     if (d < bestD) {
       bestD = d;
@@ -202,9 +215,9 @@ function hash(n: number) {
   return s - Math.floor(s);
 }
 
-function field(p: MapPoint) {
+function field(p: MapPoint, blobs: Blob[]) {
   let miss = 1 - BASE;
-  for (const b of BLOBS) {
+  for (const b of blobs) {
     const g = Math.exp(-(((p.x - b.at.x) / b.sx) ** 2 + ((p.y - b.at.y) / b.sy) ** 2) / 2);
     miss *= 1 - b.a * g;
   }
@@ -225,46 +238,91 @@ function level(v: number) {
   return Math.min(5, Math.max(1, Math.ceil(v * 5.6 - 0.4)));
 }
 
-/** Every hexagon in UP3 adds up to this many cars (this month). */
-const TOTAL_EV = 8420;
+interface HexSource {
+  region: string;
+  onLand: (lat: number, lng: number) => boolean;
+  blobs: Blob[];
+  areas: AreaPoint[];
+  /**
+   * All hexagons of the area add up to this many cars (this month). Pilot: Jawa Timur has
+   * ±8.900 battery-electric cars (data/java.ts), Surabaya about 38%, its affluent west ±40% of that.
+   */
+  evTotal: number;
+}
 
-/** Grid cell ("row,col") -> index in HEXES, for the hover hit-test. */
+const SOURCES: HexSource[] = [
+  {
+    region: PILOT_REGION_ID,
+    onLand: pilotOnLand,
+    blobs: PILOT_BLOBS,
+    areas: areaPoints(PILOT_AREAS),
+    evTotal: getRegion(PILOT_REGION_ID).evTotal
+  },
+  ...REGION_DATA.map((r) => ({
+    region: r.id,
+    onLand: (lat: number, lng: number) =>
+      lat <= r.box.north && lat >= r.box.south && lng >= r.box.west && lng <= r.box.east,
+    blobs: r.blobs.map((b) => blob(b.lat, b.lng, b.sxKm, b.syKm, b.a)),
+    areas: areaPoints(r.areas),
+    evTotal: r.evTotal
+  }))
+];
+
+/** Grid cell ("row,col") -> index in HEXES, for the hover hit-test. One lattice for all areas. */
 const CELL = new Map<string, number>();
 
 function buildHexes(): Hex[] {
-  const raw: { x: number; y: number; v: number; prev: number }[] = [];
-  for (let r = 0; r * ROW <= WORLD.height + HEX_R; r++) {
-    const y = r * ROW;
-    for (let c = 0; c * PITCH + rowShift(r) <= WORLD.width + HEX_R; c++) {
-      const x = c * PITCH + rowShift(r);
-      const [lng, lat] = pxToLngLat({ x, y });
-      if (!onLand(lat, lng) || field({ x, y }) < MIN_FIELD) continue;
-      const seed = r * 97 + c;
-      const v = Math.min(1, Math.max(0, field({ x, y }) + (hash(seed) - 0.5) * 0.1));
-      // last month: 8–20% fewer cars registered
-      CELL.set(`${r},${c}`, raw.length);
-      raw.push({ x, y, v, prev: v * (0.8 + hash(seed + 0.5) * 0.12) });
+  const hexes: Hex[] = [];
+  for (const src of SOURCES) {
+    const f = regionFrame(getRegion(src.region));
+    const raw: { x: number; y: number; v: number; prev: number; key: string }[] = [];
+    for (let r = Math.floor(f.y0 / ROW); r * ROW <= f.y1 + HEX_R; r++) {
+      const y = r * ROW;
+      for (
+        let c = Math.floor((f.x0 - rowShift(r)) / PITCH);
+        c * PITCH + rowShift(r) <= f.x1 + HEX_R;
+        c++
+      ) {
+        const x = c * PITCH + rowShift(r);
+        const [lng, lat] = pxToLngLat({ x, y });
+        const smooth = field({ x, y }, src.blobs);
+        if (!src.onLand(lat, lng) || smooth < MIN_FIELD) continue;
+        const seed = r * 97 + c;
+        const v = Math.min(1, Math.max(0, smooth + (hash(seed) - 0.5) * 0.1));
+        // last month: 8–20% fewer cars registered
+        raw.push({ x, y, v, prev: v * (0.8 + hash(seed + 0.5) * 0.12), key: `${r},${c}` });
+      }
     }
-  }
 
-  const k = TOTAL_EV / raw.reduce((s, h) => s + weight(h.v), 0);
-  const hexes = raw.map((h, id) => ({
-    id,
-    x: h.x,
-    y: h.y,
-    points: hexPoints(h.x, h.y),
-    level: level(h.v),
-    ev: Math.max(1, Math.round(weight(h.v) * k)),
-    prevLevel: level(h.prev),
-    prevEv: Math.max(1, Math.round(weight(h.prev) * k)),
-    area: nearestArea(h),
-    rank: 0
-  }));
-  hexes.toSorted((a, b) => b.ev - a.ev).forEach((h, i) => (h.rank = i + 1));
+    const k = src.evTotal / raw.reduce((s, h) => s + weight(h.v), 0);
+    const area = raw.map((h) => {
+      CELL.set(h.key, hexes.length);
+      const hex: Hex = {
+        id: hexes.length,
+        region: src.region,
+        of: raw.length,
+        x: h.x,
+        y: h.y,
+        points: hexPoints(h.x, h.y),
+        level: level(h.v),
+        ev: Math.max(1, Math.round(weight(h.v) * k)),
+        prevLevel: level(h.prev),
+        prevEv: Math.max(1, Math.round(weight(h.prev) * k)),
+        area: nearestArea(h, src.areas),
+        rank: 0
+      };
+      hexes.push(hex);
+      return hex;
+    });
+    area.toSorted((a, b) => b.ev - a.ev).forEach((h, i) => (h.rank = i + 1));
+  }
   return hexes;
 }
 
+/** Demand hexagons of every area with detail data. */
 export const HEXES = buildHexes();
+
+export const hexesIn = (region: string) => HEXES.filter((h) => h.region === region);
 
 /**
  * The hexagon under a world point, or null. The nearest lattice centre wins, which is
@@ -291,6 +349,7 @@ export type PoiKind = 'mal' | 'kampus' | 'kantor' | 'hotel';
 
 export interface Poi {
   id: string;
+  region: string;
   name: string;
   kind: PoiKind;
   position: MapPoint;
@@ -305,13 +364,20 @@ export const POI_KIND_LABEL: Record<PoiKind, string> = {
   hotel: 'Hotel'
 };
 
-const poi = (id: string, name: string, kind: PoiKind, lat: number, lng: number): Poi => {
+const poi = (
+  id: string,
+  name: string,
+  kind: PoiKind,
+  lat: number,
+  lng: number,
+  region = PILOT_REGION_ID
+): Poi => {
   const position = at(lat, lng);
   const besideStation = EXISTING_STATIONS.some((s) => distanceKm(s.position, position) < 0.3);
-  return { id, name, kind, position, besideStation };
+  return { id, region, name, kind, position, besideStation };
 };
 
-export const POIS: Poi[] = [
+const PILOT_POIS: Poi[] = [
   poi('pakuwon-mall', 'Pakuwon Mall', 'mal', -7.28906, 112.67561),
   poi('ciputra-world', 'Ciputra World', 'mal', -7.293, 112.7198),
   poi('g-walk', 'G-Walk Citraland', 'mal', -7.2879, 112.6554),
@@ -328,7 +394,14 @@ export const POIS: Poi[] = [
 // "Belum terlayani": more than 10 minutes' drive to the nearest SPKLU. The north-west
 // (Pakal, Benowo, Sambikerep Barat), beyond the 10-minute reach of Citraland and Tandes.
 
-const UNSERVED_OUTLINE: [lat: number, lng: number][] = [
+export const POIS: Poi[] = [
+  ...PILOT_POIS,
+  ...REGION_DATA.flatMap((r) =>
+    r.pois.map((p) => poi(`${r.id}-${p.id}`, p.name, p.kind, p.lat, p.lng, r.id))
+  )
+];
+
+const PILOT_UNSERVED: [lat: number, lng: number][] = [
   [-7.219, 112.603],
   [-7.218, 112.63],
   [-7.222, 112.65],
@@ -354,9 +427,19 @@ function smoothPath(points: MapPoint[]) {
   return `${d}Z`;
 }
 
-export const UNSERVED_PATH = smoothPath(UNSERVED_OUTLINE.map(([lat, lng]) => at(lat, lng)));
-/** Label centre, inside the area and clear of the Benowo and Tol Benowo pins. */
-export const UNSERVED_LABEL_AT: MapPoint = at(-7.258, 112.624);
+const outline = (points: [number, number][]) =>
+  smoothPath(points.map(([lat, lng]) => at(lat, lng)));
+
+/** Per area: the "belum terlayani" outline and its label point. */
+export const UNSERVED: { region: string; path: string; labelAt: MapPoint }[] = [
+  // Pilot label sits inside the area and clear of the Benowo and Tol Benowo pins.
+  { region: PILOT_REGION_ID, path: outline(PILOT_UNSERVED), labelAt: at(-7.258, 112.624) },
+  ...REGION_DATA.map((r) => ({
+    region: r.id,
+    path: outline(r.unserved.outline),
+    labelAt: at(r.unserved.labelAt[0], r.unserved.labelAt[1])
+  }))
+];
 
 /**
  * Drive-time rings (5, 10, 15 min) as straight-line radii: ±14 km/h door to door in

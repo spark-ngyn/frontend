@@ -1,8 +1,11 @@
-// Dummy candidates for UP3 Surabaya Barat (data per 30 Nov 2026).
+// Dummy candidates per UP3 area (data per 30 Nov 2026): hand-made for UP3 Surabaya Barat,
+// generated for the other areas (data/region-data.ts).
 // Indicator values are derived from a target group score plus a per-site profile, so the
 // default weights reproduce the scores in the Figma design and custom weights move them.
 import { DEFAULT_WEIGHTS } from '../lib/scoring';
 import { at, formatCoords } from '../lib/geo';
+import { REGION_DATA } from './region-data';
+import { PILOT_REGION_ID } from './regions';
 import type {
   Candidate,
   GridStatus,
@@ -34,6 +37,7 @@ function indicators<K extends string>(
 
 interface Seed {
   id: string;
+  region?: string;
   name: string;
   district: string;
   note: string;
@@ -72,6 +76,7 @@ function build(s: Seed): Candidate {
   ) as unknown as InvestIndicators;
   return {
     id: s.id,
+    region: s.region ?? PILOT_REGION_ID,
     name: s.name,
     district: s.district,
     note: s.note,
@@ -121,7 +126,7 @@ const SEEDS: Seed[] = [
     investProfile: [-0.05, 0.85, -0.1, -0.85],
     grid: 'ok',
     feederId: 'citraland',
-    ev: 1240,
+    ev: 680,
     capex: 2.5,
     payback: 3.6,
     plan: { dc: 4, ac: 1, motorBoxes: 1, landM2: 425 },
@@ -148,7 +153,7 @@ const SEEDS: Seed[] = [
     invest: 78,
     grid: 'ok',
     feederId: 'lidah',
-    ev: 980,
+    ev: 540,
     capex: 2.5,
     payback: 4.8,
     plan: { dc: 3, ac: 2, motorBoxes: 2, landM2: 380 },
@@ -167,7 +172,7 @@ const SEEDS: Seed[] = [
     investProfile: [0.1, -0.4, -0.3, 0.6],
     grid: 'warn',
     feederId: 'lontar',
-    ev: 1410,
+    ev: 780,
     capex: 3.6,
     payback: 5.1,
     plan: { dc: 4, ac: 2, motorBoxes: 1, landM2: 460 },
@@ -184,7 +189,7 @@ const SEEDS: Seed[] = [
     invest: 68,
     grid: 'ok',
     feederId: 'wiyung',
-    ev: 860,
+    ev: 470,
     capex: 1.8,
     payback: 5.6,
     plan: { dc: 2, ac: 2, motorBoxes: 1, landM2: 260 },
@@ -201,25 +206,25 @@ const SEEDS: Seed[] = [
     invest: 66,
     grid: 'warn',
     feederId: 'tandes',
-    ev: 720,
+    ev: 400,
     capex: 2.9,
     payback: 5.9,
     plan: { dc: 4, ac: 0, motorBoxes: 0, landM2: 320 },
     highlight: 'Arus tol tinggi, penyulang Tandes sudah 86%.'
   },
   {
-    id: 'pakuwon-mall',
-    name: 'SPKLU Pakuwon Mall',
+    id: 'gwalk-citraland',
+    name: 'SPKLU Gwalk Citraland',
     district: 'Eksisting',
     note: 'antre 41% waktu',
-    address: 'Pakuwon Mall, Jl. Puncak Indah Lontar',
-    position: at(-7.28906, 112.67561),
+    address: 'Gwalk, Citraland',
+    position: at(-7.29083, 112.65448),
     existing: true,
     market: 72,
     invest: 62,
     grid: 'warn',
-    feederId: 'lontar',
-    ev: 1310,
+    feederId: 'citraland',
+    ev: 720,
     capex: 0.9,
     payback: 3.4,
     plan: { dc: 4, ac: 0, motorBoxes: 0, landM2: 160 },
@@ -236,7 +241,7 @@ const SEEDS: Seed[] = [
     invest: 70,
     grid: 'ok',
     feederId: 'sambikerep',
-    ev: 540,
+    ev: 300,
     capex: 1.6,
     payback: 7.2,
     plan: { dc: 2, ac: 1, motorBoxes: 1, landM2: 240 },
@@ -253,7 +258,7 @@ const SEEDS: Seed[] = [
     invest: 60,
     grid: 'critical',
     feederId: 'sambikerep',
-    ev: 380,
+    ev: 210,
     capex: 2.2,
     payback: 9.4,
     plan: { dc: 2, ac: 2, motorBoxes: 2, landM2: 300 },
@@ -270,46 +275,46 @@ const SEEDS: Seed[] = [
     invest: 74,
     grid: 'ok',
     feederId: 'darmo-permai',
-    ev: 910,
+    ev: 500,
     capex: 2.1,
     payback: 4.9,
     plan: { dc: 3, ac: 1, motorBoxes: 1, landM2: 340 },
     highlight: 'Permintaan & jaringan seimbang.'
   },
   {
-    id: 'g-walk',
-    name: 'G-Walk Citraland',
+    id: 'citraland-utara',
+    name: 'Citraland Utara',
     district: 'Sambikerep',
-    note: 'pusat kuliner',
-    address: 'G-Walk, Citraland',
-    position: at(-7.2879, 112.6554),
+    note: 'kawasan ruko & kuliner',
+    address: 'Jl. Citraland Utara',
+    position: at(-7.2805, 112.659),
     market: 72,
     invest: 73,
     grid: 'ok',
     feederId: 'citraland',
-    ev: 830,
+    ev: 460,
     capex: 1.9,
     payback: 5.2,
     plan: { dc: 2, ac: 2, motorBoxes: 1, landM2: 280 },
     highlight: 'Ramai malam, lahan parkir tersedia.'
   },
   {
-    id: 'ciputra-world',
-    name: 'SPKLU Ciputra World',
+    id: 'transmart-dukuh-kupang',
+    name: 'SPKLU Transmart Dukuh Kupang',
     district: 'Eksisting',
     note: 'mesin AC sering kosong',
-    address: 'Ciputra World, Dukuh Pakis',
-    position: at(-7.293, 112.7198),
+    address: 'Transmart, Jl. Dukuh Kupang',
+    position: at(-7.28032, 112.70837),
     existing: true,
     market: 66,
     invest: 70,
     grid: 'ok',
     feederId: 'darmo-permai',
-    ev: 760,
+    ev: 420,
     capex: 0.6,
     payback: 4.1,
     plan: { dc: 2, ac: 2, motorBoxes: 0, landM2: 160 },
-    highlight: 'Ganti 1 AC dengan DC 50 kW.'
+    highlight: 'Ganti mesin AC dengan DC 50 kW.'
   },
   {
     id: 'sukomanunggal',
@@ -322,7 +327,7 @@ const SEEDS: Seed[] = [
     invest: 62,
     grid: 'warn',
     feederId: 'kupang',
-    ev: 690,
+    ev: 380,
     capex: 2.4,
     payback: 6.1,
     plan: { dc: 3, ac: 1, motorBoxes: 0, landM2: 300 },
@@ -339,7 +344,7 @@ const SEEDS: Seed[] = [
     invest: 66,
     grid: 'ok',
     feederId: 'lidah',
-    ev: 410,
+    ev: 230,
     capex: 1.5,
     payback: 7.8,
     plan: { dc: 1, ac: 2, motorBoxes: 1, landM2: 200 },
@@ -356,7 +361,7 @@ const SEEDS: Seed[] = [
     invest: 58,
     grid: 'critical',
     feederId: 'tandes',
-    ev: 520,
+    ev: 290,
     capex: 2.8,
     payback: 6.8,
     plan: { dc: 4, ac: 0, motorBoxes: 0, landM2: 340 },
@@ -373,7 +378,7 @@ const SEEDS: Seed[] = [
     invest: 72,
     grid: 'ok',
     feederId: 'kupang',
-    ev: 1020,
+    ev: 560,
     capex: 2.2,
     payback: 4.6,
     plan: { dc: 3, ac: 2, motorBoxes: 0, landM2: 320 },
@@ -390,7 +395,7 @@ const SEEDS: Seed[] = [
     invest: 64,
     grid: 'warn',
     feederId: 'wiyung',
-    ev: 450,
+    ev: 250,
     capex: 2.0,
     payback: 6.4,
     plan: { dc: 2, ac: 1, motorBoxes: 2, landM2: 260 },
@@ -407,7 +412,7 @@ const SEEDS: Seed[] = [
     invest: 58,
     grid: 'critical',
     feederId: 'sambikerep',
-    ev: 210,
+    ev: 120,
     capex: 2.4,
     payback: 10.2,
     plan: { dc: 2, ac: 0, motorBoxes: 2, landM2: 220 },
@@ -415,7 +420,7 @@ const SEEDS: Seed[] = [
   },
   {
     id: 'spklu-tandes',
-    name: 'SPKLU Tandes',
+    name: 'SPKLU PLN ULP Tandes',
     district: 'Eksisting',
     note: 'utilisasi 8%',
     address: 'Kantor ULP Tandes',
@@ -425,7 +430,7 @@ const SEEDS: Seed[] = [
     invest: 66,
     grid: 'warn',
     feederId: 'tandes',
-    ev: 480,
+    ev: 260,
     capex: 0.4,
     payback: 6.0,
     plan: { dc: 1, ac: 1, motorBoxes: 0, landM2: 120 },
@@ -442,7 +447,7 @@ const SEEDS: Seed[] = [
     invest: 74,
     grid: 'ok',
     feederId: 'sambikerep',
-    ev: 640,
+    ev: 350,
     capex: 1.7,
     payback: 5.4,
     plan: { dc: 2, ac: 2, motorBoxes: 1, landM2: 260 },
@@ -459,7 +464,7 @@ const SEEDS: Seed[] = [
     invest: 62,
     grid: 'warn',
     feederId: 'sambikerep',
-    ev: 560,
+    ev: 310,
     capex: 2.6,
     payback: 6.3,
     plan: { dc: 4, ac: 0, motorBoxes: 0, landM2: 300 },
@@ -467,17 +472,17 @@ const SEEDS: Seed[] = [
   },
   {
     id: 'spklu-darmo',
-    name: 'SPKLU Darmo Satelit',
+    name: 'SPKLU Gringging Lombok',
     district: 'Eksisting',
-    note: 'antre jam pulang kantor',
-    address: 'Jl. Darmo Satelit',
-    position: at(-7.2839, 112.7008),
+    note: 'antre jam makan malam',
+    address: 'Resto Gringging Lombok, Darmo Permai',
+    position: at(-7.2843, 112.69271),
     existing: true,
     market: 70,
     invest: 68,
     grid: 'ok',
     feederId: 'darmo-permai',
-    ev: 870,
+    ev: 480,
     capex: 0.7,
     payback: 3.9,
     plan: { dc: 2, ac: 1, motorBoxes: 0, landM2: 140 },
@@ -494,7 +499,7 @@ const SEEDS: Seed[] = [
     invest: 74,
     grid: 'ok',
     feederId: 'wiyung',
-    ev: 330,
+    ev: 180,
     capex: 1.4,
     payback: 8.6,
     plan: { dc: 1, ac: 2, motorBoxes: 1, landM2: 180 },
@@ -502,7 +507,17 @@ const SEEDS: Seed[] = [
   }
 ];
 
-export const CANDIDATES: Candidate[] = SEEDS.map(build);
+const REGION_SEEDS: Seed[] = REGION_DATA.flatMap((r) =>
+  r.candidates.map(({ lat, lng, ...c }) => ({
+    ...c,
+    id: `${r.id}-${c.id}`,
+    region: r.id,
+    feederId: `${r.id}-${c.feederId}`,
+    position: at(lat, lng)
+  }))
+);
+
+export const CANDIDATES: Candidate[] = [...SEEDS, ...REGION_SEEDS].map(build);
 
 export function getCandidate(id: string) {
   return CANDIDATES.find((c) => c.id === id);

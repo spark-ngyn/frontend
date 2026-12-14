@@ -10,10 +10,12 @@ import { formatNumber } from '../lib/format';
 import type { MonthEnergy } from './data';
 import { useRingkasanPeriod } from './period-context';
 
-const MAX = 800; // ribu kWh at the top gridline
-const PLOT_H = 150; // px between the 0 and 800 gridlines
+const MAX = 8000; // ribu kWh at the top gridline (labelled 8 juta)
+const PLOT_H = 150; // px between the 0 and MAX gridlines
 const STAGGER = 35; // ms between bars on first view
 const barPx = (value: number) => (value / MAX) * PLOT_H;
+/** 7720 (ribu kWh) → "7,72 jt" */
+const jt = (ribu: number) => `${formatNumber(ribu / 1000, 2)} jt`;
 
 type Series = 'current' | 'previous';
 const SERIES: { key: Series; label: string; swatch: string }[] = [
@@ -68,7 +70,7 @@ export function EnergyChart() {
   return (
     <Panel
       title='Energi terjual per bulan'
-      description='Ribu kWh · 2026 dibanding 2025'
+      description='Juta kWh · 2026 dibanding 2025'
       action={
         <div className='flex items-center gap-1.5' role='group' aria-label='Tampilkan seri'>
           {SERIES.map((s) => (
@@ -102,7 +104,7 @@ export function EnergyChart() {
               className='text-text-muted absolute left-0 text-xs leading-4'
               style={{ top: i * 75 }}
             >
-              {formatNumber(tick)}
+              {formatNumber(tick / 1000)}
             </span>
             <div
               className={cn(
@@ -123,7 +125,7 @@ export function EnergyChart() {
           aria-valuemin={0}
           aria-valuemax={last}
           aria-valuenow={activeIndex ?? last}
-          aria-valuetext={`${focused.month} 2026: ${formatNumber(focused.current)} ribu kWh, 2025: ${formatNumber(focused.previous)} ribu kWh`}
+          aria-valuetext={`${focused.month} 2026: ${jt(focused.current)} kWh, 2025: ${jt(focused.previous)} kWh`}
           onKeyDown={onKeyDown}
           onFocus={() => setActive((a) => a ?? last)}
           onBlur={() => setActive(null)}
@@ -235,7 +237,7 @@ function MonthColumn({
                 transitionDelay: entered ? '0ms' : `${order * STAGGER + 450}ms`
               }}
             >
-              {formatNumber(data.current)} rb kWh
+              {jt(data.current)} kWh
             </span>
           )}
         </div>
@@ -282,7 +284,7 @@ function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
               2026
             </dt>
             <dd className='text-text-primary text-right font-semibold tabular-nums'>
-              {formatNumber(data.current)} rb kWh
+              {jt(data.current)} kWh
             </dd>
           </>
         )}
@@ -293,7 +295,7 @@ function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
               2025
             </dt>
             <dd className='text-text-primary text-right font-semibold tabular-nums'>
-              {formatNumber(data.previous)} rb kWh
+              {jt(data.previous)} kWh
             </dd>
           </>
         )}

@@ -12,7 +12,7 @@ const total = UTILIZATION_BANDS.reduce((sum, band) => sum + band.count, 0);
 const busy = UTILIZATION_BANDS[0].count;
 const idle = UTILIZATION_BANDS[2].count;
 
-/** Segmented bar of 315 SPKLU by utilisation; hovering a legend row isolates its segment. */
+/** Segmented bar of every SPKLU unit on Java by utilisation; hovering a legend row isolates its segment. */
 export function UtilizationPanel() {
   const barRef = useRef<HTMLDivElement>(null);
   const inView = useInView(barRef, { once: true, amount: 0.6 });

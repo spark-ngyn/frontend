@@ -16,7 +16,7 @@ import { PinCandidate } from '../components/pins';
 import { FEEDERS } from '../data/network';
 import type { MapPoint } from '../types';
 import { isochrones, type Isochrone } from './isochrones';
-import { PLACE_BOUNDS, STATION_TYPES, clampToBounds, formatMeters, placeOf } from './model';
+import { STATION_TYPES, clampToBounds, formatMeters, placeOf } from './model';
 import { useSimulasi } from './simulasi-context';
 
 const SETTLE = { type: 'spring', duration: 0.4, bounce: 0.2 } as const;
@@ -45,7 +45,8 @@ export function StationLayer() {
     setLivePosition,
     lastSource,
     pinned,
-    removeStation
+    removeStation,
+    bounds
   } = useSimulasi();
   const reduce = useReducedMotion();
   const scale = useMapScale();
@@ -132,7 +133,7 @@ export function StationLayer() {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
-      setLivePosition(clampToBounds({ x: x.get(), y: y.get() }));
+      setLivePosition(clampToBounds({ x: x.get(), y: y.get() }, bounds));
     });
   };
 
@@ -167,8 +168,8 @@ export function StationLayer() {
       if (reduce) lift.set(1);
       else animate(lift, 1, { duration: 0.15, ease: [0.23, 1, 0.32, 1] });
     }
-    x.set(damp(d.originX + dx, PLACE_BOUNDS.minX, PLACE_BOUNDS.maxX));
-    y.set(damp(d.originY + dy, PLACE_BOUNDS.minY, PLACE_BOUNDS.maxY));
+    x.set(damp(d.originX + dx, bounds.minX, bounds.maxX));
+    y.set(damp(d.originY + dy, bounds.minY, bounds.maxY));
     scheduleLive();
   };
 
@@ -179,7 +180,7 @@ export function StationLayer() {
     if (!d.moved) return;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
-    const target = clampToBounds({ x: x.get(), y: y.get() });
+    const target = clampToBounds({ x: x.get(), y: y.get() }, bounds);
     // Settle: drop the lift with a small spring, pull back inside the bounds if overshot
     if (reduce) {
       lift.set(0);
@@ -211,10 +212,10 @@ export function StationLayer() {
     const dv = delta[e.key];
     if (!dv) return;
     e.preventDefault();
-    const target = clampToBounds({
-      x: scenario.position.x + dv.x,
-      y: scenario.position.y + dv.y
-    });
+    const target = clampToBounds(
+      { x: scenario.position.x + dv.x, y: scenario.position.y + dv.y },
+      bounds
+    );
     commit({ ...scenario, position: target }, `setelah SPKLU digeser ke ${placeOf(target).label}`, {
       coalesce: 'key-move',
       source: 'keyboard'

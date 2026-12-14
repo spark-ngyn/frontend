@@ -37,15 +37,17 @@ const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const WORKER_PATH = '/vendor/maplibre-gl-worker.mjs';
 const EASE_OUT = (t: number) => 1 - (1 - t) ** 4;
 const FLY_MS = 550;
-/** Jawa Timur incl. Madura and the Kangean/Bawean edges: the map can be panned anywhere in it. */
-const JATIM_BOUNDS: [LngLat, LngLat] = [
-  [110.7, -8.95],
-  [116.4, -5.6]
+/** All of Java incl. Madura and Bawean: the map can be panned anywhere in it. */
+const JAVA_BOUNDS: [LngLat, LngLat] = [
+  [104.8, -9.2],
+  [116.5, -5.3]
 ];
-/** MapLibre zoom that shows the whole province in a ~800 px map. */
-const JATIM_MIN_ZOOM = 6.5;
+/** MapLibre zoom that shows the whole island in a ~800 px map. */
+const JAVA_MIN_ZOOM = 5.4;
 /** Below this map scale pins stop counter-scaling (see `inverse`). */
 const MARKER_MIN_SCALE = 0.3;
+/** Smallest size a pin shrinks to, as a share of its full size, so zoomed out it stays a dot. */
+const MARKER_FLOOR = 0.4;
 
 interface MapView {
   center: MapPoint;
@@ -136,7 +138,7 @@ const PAINT_RULES: PaintRule[] = [
   { match: (id) => id.startsWith('railway'), paint: { 'line-color': '--map-rail' } }
 ];
 
-// Place names as people in Jawa Timur write them ("Jawa Timur", not "East Java").
+// Place names as people in Indonesia write them ("Jawa Timur", not "East Java").
 const NAMED_LABEL = /^(label_|water_name|waterway_line_label|highway-name|airport)/;
 const LOCAL_NAME: ExpressionSpecification = [
   'coalesce',
@@ -198,9 +200,12 @@ export function MapCanvas({
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const scale = useMotionValue(initialView.zoom);
-  // Pins keep their size down to MARKER_MIN_SCALE, then shrink with the map, so zooming out
-  // to all of Jawa Timur leaves a small cluster on Surabaya instead of a pile of full pins.
-  const inverse = useTransform(scale, (k) => 1 / Math.max(k, MARKER_MIN_SCALE));
+  // Pins keep their size down to MARKER_MIN_SCALE, then shrink with the map to MARKER_FLOOR,
+  // so zoomed out to all of Java each SPKLU reads as a dot instead of a pile of full pins.
+  const inverse = useTransform(
+    scale,
+    (k) => Math.max(MARKER_FLOOR, Math.min(1, k / MARKER_MIN_SCALE)) / k
+  );
 
   // Latest callbacks in refs so the map is created once.
   const callbacks = useRef({ onBackgroundClick, onViewChange });
@@ -226,11 +231,11 @@ export function MapCanvas({
         style: STYLE_URL,
         center: pxToLngLat(initial.center),
         zoom: scaleToZoom(initial.zoom),
-        // Pan and zoom out freely across Jawa Timur; minZoom only limits how far a screen may
-        // zoom out below the whole province (never more than that).
-        minZoom: Math.min(JATIM_MIN_ZOOM, scaleToZoom(limits.current.minZoom)),
+        // Pan and zoom out freely across Java; minZoom only limits how far a screen may
+        // zoom out below the whole island (never more than that).
+        minZoom: Math.min(JAVA_MIN_ZOOM, scaleToZoom(limits.current.minZoom)),
         maxZoom: scaleToZoom(limits.current.maxZoom),
-        maxBounds: JATIM_BOUNDS,
+        maxBounds: JAVA_BOUNDS,
         interactive,
         cooperativeGestures: interactive,
         dragRotate: false,
@@ -372,7 +377,9 @@ export function MapCanvas({
   return (
     <div
       ref={rootRef}
-      className={cn('bg-map-land relative isolate overflow-hidden', className)}
+      // overflow-clip, not hidden: pins far outside the view (all of Java) must never make the
+      // map a scroll container that focus or scrollIntoView can shift.
+      className={cn('bg-map-land relative isolate overflow-clip', className)}
       onPointerMove={onHover ? onPointerMove : undefined}
       onPointerLeave={onHover ? () => onHover(null) : undefined}
     >

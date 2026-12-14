@@ -1,14 +1,13 @@
-// Dummy grid, existing stations and notifications for UP3 Surabaya Barat.
-import type {
-  ExistingStation,
-  Feeder,
-  GridStatus,
-  Notification,
-  PriorityRegion,
-  Substation
-} from '../types';
+// Dummy grid per UP3 area (hand-made for the pilot, generated for the rest) and notifications;
+// real SPKLU locations across Java.
+import type { ExistingStation, Feeder, GridStatus, Notification, Substation } from '../types';
 import { at } from '../lib/geo';
+import { siteStats } from '../lib/station-model';
+import { getProvince } from './java';
+import { SPKLU_SITES } from './spklu-sites';
 import { FEEDER_ROUTES } from './feeder-routes';
+import { REGION_DATA } from './region-data';
+import { PILOT_REGION_ID } from './regions';
 
 export const SAFE_LOAD_PCT = 80;
 
@@ -27,15 +26,21 @@ export function feederHeadroomMw(f: Feeder) {
   return Math.max(0, ((SAFE_LOAD_PCT - f.loadPct) / 100) * f.capacityMw);
 }
 
-export const SUBSTATIONS: Substation[] = [
-  { id: 'gi-tandes', name: 'GI Tandes', position: at(-7.2565, 112.6837) },
-  { id: 'gi-darmo-grande', name: 'GI Darmo Grande', position: at(-7.279, 112.688) },
-  { id: 'gi-babatan', name: 'GI Babatan', position: at(-7.3045, 112.679) }
+const PILOT_SUBSTATIONS: Substation[] = [
+  { id: 'gi-tandes', region: PILOT_REGION_ID, name: 'GI Tandes', position: at(-7.2565, 112.6837) },
+  {
+    id: 'gi-darmo-grande',
+    region: PILOT_REGION_ID,
+    name: 'GI Darmo Grande',
+    position: at(-7.279, 112.688)
+  },
+  { id: 'gi-babatan', region: PILOT_REGION_ID, name: 'GI Babatan', position: at(-7.3045, 112.679) }
 ];
 
-export const FEEDERS: Feeder[] = [
+const PILOT_FEEDERS: Feeder[] = [
   {
     id: 'tandes',
+    region: PILOT_REGION_ID,
     name: 'Tandes',
     substation: 'GI Tandes',
     loadPct: 86,
@@ -45,6 +50,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'lontar',
+    region: PILOT_REGION_ID,
     name: 'Lontar',
     substation: 'GI Darmo Grande',
     loadPct: 78,
@@ -54,6 +60,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'darmo-permai',
+    region: PILOT_REGION_ID,
     name: 'Darmo Permai',
     substation: 'GI Darmo Grande',
     loadPct: 66,
@@ -63,6 +70,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'citraland',
+    region: PILOT_REGION_ID,
     name: 'Citraland',
     substation: 'GI Darmo Grande',
     loadPct: 57,
@@ -72,6 +80,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'kupang',
+    region: PILOT_REGION_ID,
     name: 'Kupang',
     substation: 'GI Darmo Grande',
     loadPct: 55,
@@ -81,6 +90,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'wiyung',
+    region: PILOT_REGION_ID,
     name: 'Wiyung',
     substation: 'GI Babatan',
     loadPct: 49,
@@ -90,6 +100,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'lidah',
+    region: PILOT_REGION_ID,
     name: 'Lidah',
     substation: 'GI Babatan',
     loadPct: 42,
@@ -99,6 +110,7 @@ export const FEEDERS: Feeder[] = [
   },
   {
     id: 'sambikerep',
+    region: PILOT_REGION_ID,
     name: 'Sambikerep',
     substation: 'GI Tandes',
     loadPct: 38,
@@ -107,6 +119,42 @@ export const FEEDERS: Feeder[] = [
     labelAt: labelOf('sambikerep')
   }
 ];
+
+const latLng = ([lat, lng]: [number, number]) => at(lat, lng);
+
+export const SUBSTATIONS: Substation[] = [
+  ...PILOT_SUBSTATIONS,
+  ...REGION_DATA.flatMap((r) =>
+    r.substations.map((s) => ({
+      id: `${r.id}-${s.id}`,
+      region: r.id,
+      name: s.name,
+      position: at(s.lat, s.lng)
+    }))
+  )
+];
+
+export const FEEDERS: Feeder[] = [
+  ...PILOT_FEEDERS,
+  ...REGION_DATA.flatMap((r) =>
+    r.feeders.map((f) => {
+      const path = f.route.map(latLng);
+      return {
+        id: `${r.id}-${f.id}`,
+        region: r.id,
+        name: f.name,
+        substation: r.substations.find((s) => s.id === f.substation)?.name ?? f.substation,
+        loadPct: f.loadPct,
+        capacityMw: f.capacityMw,
+        path,
+        labelAt: path.at(-1)!
+      };
+    })
+  )
+];
+
+export const feedersIn = (region: string) => FEEDERS.filter((f) => f.region === region);
+export const substationsIn = (region: string) => SUBSTATIONS.filter((s) => s.region === region);
 
 export function getFeeder(id: string) {
   return FEEDERS.find((f) => f.id === id);
@@ -124,147 +172,81 @@ export function hourlyLoad(f: Feeder): number[] {
   });
 }
 
-export const EXISTING_STATIONS: ExistingStation[] = [
-  {
-    id: 'pakuwon-mall',
-    name: 'Pakuwon Mall',
-    position: at(-7.28906, 112.67561),
-    utilization: 'padat',
-    machines: 4,
-    queuePct: 41
-  },
-  {
-    id: 'lontar',
-    name: 'Lontar',
-    position: at(-7.2842, 112.6696),
-    utilization: 'normal',
-    machines: 2,
-    queuePct: 12
-  },
-  {
-    id: 'citraland',
-    name: 'Citraland',
-    position: at(-7.2871, 112.6404),
-    utilization: 'normal',
-    machines: 2,
-    queuePct: 18
-  },
-  {
-    id: 'spbu-lidah',
-    name: 'SPBU Lidah',
-    position: at(-7.2997, 112.6555),
-    utilization: 'normal',
-    machines: 2,
-    queuePct: 9
-  },
-  {
-    id: 'wiyung',
-    name: 'Wiyung',
-    position: at(-7.311, 112.6895),
-    utilization: 'sepi',
-    machines: 2,
-    queuePct: 2
-  },
-  {
-    id: 'tandes',
-    name: 'ULP Tandes',
-    position: at(-7.2551, 112.674),
-    utilization: 'sepi',
-    machines: 2,
-    queuePct: 3
-  },
-  {
-    id: 'ciputra-world',
-    name: 'Ciputra World',
-    position: at(-7.293, 112.7198),
-    utilization: 'normal',
-    machines: 4,
-    queuePct: 14
-  },
-  {
-    id: 'darmo-satelit',
-    name: 'Darmo Satelit',
-    position: at(-7.2839, 112.7008),
-    utilization: 'padat',
-    machines: 3,
-    queuePct: 33
-  }
-];
-
-export const PRIORITY_REGIONS: PriorityRegion[] = [
-  {
-    id: 'up3-surabaya-barat',
-    name: 'UP3 Surabaya Barat',
-    score: 89,
-    recommendation: 'invest',
-    note: 'Banyak pemilik EV, SPKLU masih sedikit'
-  },
-  {
-    id: 'up3-sidoarjo',
-    name: 'Sidoarjo',
-    score: 85,
-    recommendation: 'partnership',
-    note: 'Lalu lintas padat, mal siap bermitra'
-  },
-  {
-    id: 'up3-gresik',
-    name: 'Gresik',
-    score: 81,
-    recommendation: 'invest',
-    note: 'Industri tumbuh, jaringan longgar'
-  },
-  {
-    id: 'up3-malang',
-    name: 'Malang',
-    score: 76,
-    recommendation: 'optimize',
-    note: '9 SPKLU sering antre'
-  },
-  {
-    id: 'up3-banyuwangi',
-    name: 'Banyuwangi',
-    score: 72,
-    recommendation: 'partnership',
-    note: 'Jalur wisata ke Bali'
-  }
-];
+/** Every known SPKLU on Java with modelled usage (lib/station-model.ts). */
+export const EXISTING_STATIONS: ExistingStation[] = SPKLU_SITES.map((site) => {
+  const stats = siteStats({
+    id: site.id,
+    name: site.name,
+    city: site.city,
+    province: site.province,
+    maxKw: site.kw,
+    machines: site.machines
+  });
+  return {
+    id: site.id,
+    name: site.name,
+    position: at(site.lat, site.lng),
+    machines: site.machines,
+    city: site.city,
+    province: getProvince(site.province).name,
+    maxKw: site.kw,
+    approx: site.approx,
+    source: site.source,
+    ...stats
+  };
+});
 
 export const NOTIFICATIONS: Notification[] = [
   {
     id: 'n1',
     title: 'Penyulang Tandes sudah 86%',
-    body: 'Melewati batas aman. SPKLU baru di Tandes perlu jaringan tambahan.',
+    body: 'UP3 Surabaya Barat. Melewati batas aman; SPKLU baru di Tandes perlu jaringan tambahan.',
     time: '2 jam lalu',
     tone: 'critical',
-    href: '/dashboard/jaringan'
+    href: '/dashboard/jaringan',
+    region: PILOT_REGION_ID
   },
   {
     id: 'n2',
     title: 'Penyulang Lontar mendekati batas',
-    body: 'Beban 78%, sisa 0,1 MW sebelum batas aman.',
+    body: 'UP3 Surabaya Barat. Beban 78%, sisa 0,1 MW sebelum batas aman.',
     time: '5 jam lalu',
     tone: 'warn',
-    href: '/dashboard/jaringan'
+    href: '/dashboard/jaringan',
+    region: PILOT_REGION_ID
   },
   {
     id: 'n3',
     title: '22 kandidat dinilai ulang',
-    body: 'Peringkat lokasi bulan November sudah siap.',
+    body: 'UP3 Surabaya Barat. Peringkat lokasi bulan November sudah siap.',
     time: 'Kemarin',
     tone: 'info',
-    href: '/dashboard/peringkat'
+    href: '/dashboard/peringkat',
+    region: PILOT_REGION_ID
   }
 ];
 
+/** Header breadcrumb: Pulau Jawa › province › UP3. Detail screens use UP3 Surabaya Barat data. */
 export const REGION_TREE = {
-  province: 'Jawa Timur',
+  province: 'Pulau Jawa',
   cities: [
     {
-      name: 'Kota Surabaya',
-      units: ['UP3 Surabaya Barat', 'UP3 Surabaya Utara', 'UP3 Surabaya Selatan']
+      name: 'Jawa Timur',
+      units: [
+        'UP3 Surabaya Barat',
+        'UP3 Surabaya Selatan',
+        'UP3 Surabaya Utara',
+        'UP3 Sidoarjo',
+        'UP3 Malang'
+      ]
     },
-    { name: 'Kab. Sidoarjo', units: ['UP3 Sidoarjo'] },
-    { name: 'Kab. Gresik', units: ['UP3 Gresik'] },
-    { name: 'Kota Malang', units: ['UP3 Malang'] }
+    {
+      name: 'DKI Jakarta',
+      units: ['UP3 Bulungan', 'UP3 Kebon Jeruk', 'UP3 Menteng', 'UP3 Cengkareng']
+    },
+    { name: 'Banten', units: ['UP3 Serpong', 'UP3 Cikupa', 'UP3 Teluk Naga'] },
+    { name: 'Jawa Barat', units: ['UP3 Bekasi', 'UP3 Depok', 'UP3 Bandung', 'UP3 Bogor'] },
+    { name: 'Jawa Tengah', units: ['UP3 Semarang', 'UP3 Surakarta', 'UP3 Magelang'] },
+    { name: 'DI Yogyakarta', units: ['UP3 Yogyakarta'] }
   ]
 };

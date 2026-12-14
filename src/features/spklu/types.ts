@@ -1,11 +1,11 @@
-// Domain types for SPARK Engine (SPKLU planning, PLN UID Jawa Timur).
+// Domain types for SPARK Engine (SPKLU planning across Java; detail screens per UP3).
 // Dummy data only for now; shapes are meant to survive the swap to a real backend.
 
 export type Recommendation = 'invest' | 'partnership' | 'optimize' | 'explore';
 export type GridStatus = 'ok' | 'warn' | 'critical';
 export type Utilization = 'padat' | 'normal' | 'sepi';
 
-/** Position on the Surabaya Barat basemap, in its 1200 × 900 design pixels. */
+/** World pixels (lib/geo.ts): anchored on UP3 Surabaya Barat, one plane across Java. */
 export interface MapPoint {
   x: number;
   y: number;
@@ -43,6 +43,8 @@ export interface Weights {
 
 export interface Candidate {
   id: string;
+  /** UP3 area id (data/regions.ts). */
+  region: string;
   name: string;
   district: string;
   note: string;
@@ -87,10 +89,23 @@ export interface ExistingStation {
   utilization: Utilization;
   machines: number;
   queuePct: number;
+  city: string;
+  province: string;
+  /** Highest charger power on site, kW. */
+  maxKw: number;
+  /** Share of time the machines are charging, % (modelled). */
+  utilPct: number;
+  kwhPerMonth: number;
+  sessionsPerDay: number;
+  /** Placed at kecamatan level: the exact spot is not known yet. */
+  approx: boolean;
+  /** pln-jatim: PLN UID Jatim station list; osm: OpenStreetMap (incomplete outside Jatim). */
+  source: 'pln-jatim' | 'osm';
 }
 
 export interface Feeder {
   id: string;
+  region: string;
   name: string;
   substation: string;
   loadPct: number;
@@ -102,16 +117,9 @@ export interface Feeder {
 
 export interface Substation {
   id: string;
+  region: string;
   name: string;
   position: MapPoint;
-}
-
-export interface PriorityRegion {
-  id: string;
-  name: string;
-  score: number;
-  recommendation: Recommendation;
-  note: string;
 }
 
 export interface Notification {
@@ -121,4 +129,6 @@ export interface Notification {
   time: string;
   tone: GridStatus | 'info';
   href: string;
+  /** UP3 area the link opens in. */
+  region?: string;
 }

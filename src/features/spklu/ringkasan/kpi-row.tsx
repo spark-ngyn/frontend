@@ -48,7 +48,7 @@ export function KpiRow() {
       compare: `target ${UTIL_TARGET}%`
     },
     {
-      label: 'Mobil listrik terdaftar',
+      label: 'Mobil listrik di Jawa',
       value: <AnimatedNumber value={s.evRegistered} />,
       delta: `▲ ${formatNumber(s.evGrowthPct)}%`,
       compare: s.evSource

@@ -207,7 +207,7 @@ export function LoginForm({ next }: { next?: string }) {
           type='button'
           onClick={() =>
             toast('Lupa kata sandi?', {
-              description: 'Hubungi admin UP3 Surabaya Barat untuk mengatur ulang kata sandi.'
+              description: 'Hubungi admin UP3 Anda untuk mengatur ulang kata sandi.'
             })
           }
           className='text-brand-blue-600 hover:text-brand-blue-700 focus-visible:ring-ring/40 flex h-11 items-center rounded-md text-sm leading-5 font-semibold outline-none focus-visible:ring-2'
@@ -239,7 +239,7 @@ export function LoginForm({ next }: { next?: string }) {
           type='button'
           onClick={() =>
             toast('Hubungi admin UP3', {
-              description: 'Minta admin UP3 Surabaya Barat membuatkan akun SPARK Engine.'
+              description: 'Minta admin UP3 Anda membuatkan akun SPARK Engine.'
             })
           }
           className='text-brand-blue-600 hover:text-brand-blue-700 font-semibold hover:underline'

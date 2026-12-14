@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { PILOT_REGION_ID } from '../data/regions';
+import { useSpark } from '../store';
 
 interface NetworkAlertProps {
   onDismiss: () => void;
@@ -10,6 +12,7 @@ interface NetworkAlertProps {
 
 /** Red banner: a feeder has crossed the safe-load line. */
 export function NetworkAlert({ onDismiss }: NetworkAlertProps) {
+  const { openArea } = useSpark();
   return (
     <div
       role='alert'
@@ -20,7 +23,7 @@ export function NetworkAlert({ onDismiss }: NetworkAlertProps) {
       </span>
       <div className='min-w-0 flex-1'>
         <p className='text-status-critical-text text-sm leading-5 font-semibold'>
-          Penyulang Tandes sudah 86%, melewati batas aman
+          Penyulang Tandes (UP3 Surabaya Barat) sudah 86%, melewati batas aman
         </p>
         <p className='text-text-primary text-xs leading-4'>
           SPKLU baru di kawasan Tandes perlu jaringan tambahan dulu. 2 penyulang lain mendekati
@@ -29,6 +32,7 @@ export function NetworkAlert({ onDismiss }: NetworkAlertProps) {
       </div>
       <Link
         href='/dashboard/jaringan'
+        onClick={() => openArea(PILOT_REGION_ID)}
         className='group/link text-brand-blue-600 focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs leading-4 font-semibold outline-none hover:underline focus-visible:ring-3'
       >
         Lihat jaringan

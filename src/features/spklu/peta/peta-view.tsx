@@ -4,19 +4,17 @@ import { AnimatePresence, motion, useMotionValue, useReducedMotion } from 'motio
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MapHandle } from '../components/map-canvas';
 import { EXISTING_STATIONS } from '../data/network';
-import { WORLD } from '../lib/geo';
+import { CANDIDATES } from '../data/candidates';
+import { regionFrame, regionView } from '../data/regions';
 import { useSpark } from '../store';
 import type { MapPoint } from '../types';
-import { HEXES, INITIAL_VIEW, inBounds, type Bounds } from './data';
+import { HEXES, inBounds, type Bounds } from './data';
 import { LayerPanel, type VisibleStats } from './layer-panel';
 import { usePeta } from './peta-context';
 import { PetaMap } from './peta-map';
 import type { Selection } from './selection-card';
 
 type SelectionRef = { kind: Selection['kind']; id: string } | null;
-
-/** Whole UP3 (the initial view) until the map reports its real bounds. */
-const INITIAL_BOUNDS: Bounds = { x0: 0, y0: 0, x1: WORLD.width, y1: WORLD.height };
 
 /** Card width (304) + margin: fly so the pin lands left of the card. */
 const CARD_CLEARANCE = 160;
@@ -26,14 +24,26 @@ interface PetaViewProps {
   fokus?: string;
 }
 
+/** One map per UP3 area: switching area in the header starts a fresh view there. */
 export function PetaView({ fokus }: PetaViewProps) {
-  const { ranked } = useSpark();
+  const { area, openArea } = useSpark();
+  // A candidate from another area (header search): switch to its area first
+  const target = fokus ? CANDIDATES.find((c) => c.id === fokus) : undefined;
+  useEffect(() => {
+    if (target && target.region !== area.id) openArea(target.region);
+  }, [target, area.id, openArea]);
+  return <AreaPetaView key={area.id} fokus={fokus} />;
+}
+
+function AreaPetaView({ fokus }: PetaViewProps) {
+  const { ranked, area } = useSpark();
   const { setLayer, recFilter, compare, panelOpen } = usePeta();
   const reduce = useReducedMotion();
   const mapRef = useRef<MapHandle>(null);
-  const zoom = useMotionValue(INITIAL_VIEW.zoom);
+  const zoom = useMotionValue(regionView(area).zoom);
   const mapBox = useRef<HTMLDivElement>(null);
-  const [bounds, setBounds] = useState<Bounds>(INITIAL_BOUNDS);
+  // Whole UP3 (the initial view) until the map reports its real bounds
+  const [bounds, setBounds] = useState<Bounds>(() => regionFrame(area));
   const [selected, setSelected] = useState<SelectionRef>(null);
 
   // Resolve against the live ranking so a weight change updates the open card

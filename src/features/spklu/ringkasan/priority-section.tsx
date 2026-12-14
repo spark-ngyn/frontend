@@ -24,8 +24,8 @@ export function PrioritySection() {
   return (
     <div className='grid gap-4 xl:grid-cols-[700fr_412fr]'>
       <Panel
-        title='Peta prioritas Jawa Timur'
-        description='Warna = rekomendasi utama tiap wilayah UP3 · angka = skor gabungan (0–100)'
+        title='Peta prioritas Pulau Jawa'
+        description='Warna = rekomendasi utama tiap provinsi · angka = skor kab/kota prioritas (0–100)'
         action={<GhostLink href='/dashboard/peta'>Buka peta</GhostLink>}
         className='flex flex-col'
       >
@@ -42,7 +42,7 @@ export function PrioritySection() {
       </Panel>
 
       <Panel
-        title='5 wilayah prioritas'
+        title='5 kab/kota prioritas'
         description='Skor gabungan daya tarik pasar & kesiapan investasi'
         action={<GhostLink href='/dashboard/peringkat'>Semua</GhostLink>}
         className='flex flex-col'

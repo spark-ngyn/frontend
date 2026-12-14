@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { shortUnit } from '../data/regions';
 import { useSpark } from '../store';
 import { CandidateList } from './candidate-list';
 import { describeRanking, downloadText, rankingCsv } from './lib';
@@ -15,12 +16,13 @@ import { WeightsSheet } from './weights-sheet';
 
 /** 03 · Peringkat Lokasi. Client-rendered so the header counts follow the live weights. */
 export function PeringkatView() {
-  const { ranked, isDefaultWeights, dataDate } = useSpark();
+  const { ranked, isDefaultWeights, dataDate, area } = useSpark();
   const [weightsOpen, setWeightsOpen] = useState(false);
 
   const exportCsv = () => {
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadText(`peringkat-lokasi-spklu-${stamp}.csv`, rankingCsv(ranked));
+    const unit = area.unit.toLowerCase().replace(/\s+/g, '-');
+    downloadText(`peringkat-lokasi-spklu-${unit}-${stamp}.csv`, rankingCsv(ranked));
     toast.success('Peringkat diunduh', {
       description: `${ranked.length} kandidat · data per ${dataDate}${isDefaultWeights ? '' : ' · bobot khusus'}`
     });
@@ -62,7 +64,7 @@ export function PeringkatView() {
 
   return (
     <PageContainer
-      pageTitle='Peringkat lokasi kandidat'
+      pageTitle={`Peringkat lokasi kandidat · ${shortUnit(area)}`}
       pageDescription={describeRanking(ranked)}
       pageHeaderAction={actions}
     >

@@ -17,8 +17,8 @@ export default async function PetaPage({ searchParams }: PageProps) {
   return (
     <PetaProvider>
       <PageContainer
-        pageTitle='Peta potensi SPKLU · Surabaya Barat'
-        pageDescription='Di mana banyak mobil listrik, tapi belum ada SPKLU di dekatnya?'
+        pageTitle='Peta potensi SPKLU'
+        pageDescription='Di mana banyak mobil listrik, tapi belum ada SPKLU di dekatnya? Perkecil peta untuk melihat SPKLU se-Jawa.'
         pageHeaderAction={<PetaActions />}
       >
         <PetaView fokus={typeof fokus === 'string' ? fokus : undefined} />

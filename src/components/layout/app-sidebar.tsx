@@ -60,7 +60,7 @@ export default function AppSidebar() {
               SPARK Engine
             </span>
             <span className='text-text-muted truncate text-xs leading-4'>
-              PLN UP3 Surabaya Barat
+              PLN · SPKLU Pulau Jawa
             </span>
           </span>
         </Link>
@@ -181,7 +181,7 @@ const GUIDE = [
   {
     icon: Icons.dashboard,
     title: 'Ringkasan',
-    body: 'Kondisi SPKLU se-Jawa Timur dan lima wilayah dengan peluang terbesar.'
+    body: 'Kondisi SPKLU se-Jawa dan lima kab/kota dengan peluang terbesar.'
   },
   {
     icon: Icons.map,

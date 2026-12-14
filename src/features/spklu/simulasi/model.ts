@@ -4,7 +4,10 @@
 // lands on the Figma numbers: score 78, Penyulang Lidah 42% → 51%, moderat 3,6 tahun.
 import { CANDIDATES } from '../data/candidates';
 import { EXISTING_STATIONS, FEEDERS, SAFE_LOAD_PCT, feederStatus } from '../data/network';
-import { WORLD, at, distanceKm } from '../lib/geo';
+import { carsPerUnit, getProvince } from '../data/java';
+import { REGION_DATA } from '../data/region-data';
+import { PILOT_REGION_ID, getRegion, regionAt, regionFrame } from '../data/regions';
+import { at, distanceKm } from '../lib/geo';
 import { recommend } from '../lib/scoring';
 import type {
   ExistingStation,
@@ -49,28 +52,37 @@ export const STATION_TYPES: Record<
 };
 export const STATION_TYPE_KEYS = Object.keys(STATION_TYPES) as StationType[];
 
-/** Where a station may stand: the mapped area, minus a thin margin. */
+/** Where a station may stand: the UP3 area's box, minus a thin margin. */
 const EDGE = 30;
-export const PLACE_BOUNDS = {
-  minX: EDGE,
-  maxX: WORLD.width - EDGE,
-  minY: EDGE,
-  maxY: WORLD.height - EDGE
-};
 
-/** Jl. Raya Menganti at Lidah Wetan. */
-export const DEFAULT_POSITION: MapPoint = at(-7.3115, 112.664);
+export interface PlaceBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
 
-/** Default "skenario awal": SPKLU Center on Jl. Menganti, Lidah Wetan, 4 DC + 1 AC. */
-export const DEFAULT_SCENARIO: Scenario = {
-  placed: true,
-  type: 'center',
-  position: DEFAULT_POSITION,
-  dc: 4,
-  ac: 1,
-  marginRp: 1000,
-  investOverride: null
-};
+export function placeBounds(region: string): PlaceBounds {
+  const f = regionFrame(getRegion(region));
+  return { minX: f.x0 + EDGE, maxX: f.x1 - EDGE, minY: f.y0 + EDGE, maxY: f.y1 - EDGE };
+}
+
+/**
+ * Default "skenario awal" per area: SPKLU Center, 4 DC + 1 AC, on the area's opening spot
+ * (pilot: Jl. Menganti, Lidah Wetan).
+ */
+export function defaultScenario(region: string): Scenario {
+  const { defaultSite } = getRegion(region);
+  return {
+    placed: true,
+    type: 'center',
+    position: at(defaultSite.lat, defaultSite.lng),
+    dc: 4,
+    ac: 1,
+    marginRp: 1000,
+    investOverride: null
+  };
+}
 
 export function scenarioFromCandidate(id: string): Scenario | null {
   const c = CANDIDATES.find((x) => x.id === id);
@@ -80,7 +92,7 @@ export function scenarioFromCandidate(id: string): Scenario | null {
   return {
     placed: true,
     type: dc + ac >= 5 ? 'center' : dc >= ac ? 'standar' : 'ac',
-    position: clampToBounds(c.position),
+    position: clampToBounds(c.position, placeBounds(c.region)),
     dc,
     ac,
     marginRp: 1000,
@@ -106,10 +118,10 @@ export function nearestOnPolyline(p: MapPoint, path: MapPoint[]) {
   return best;
 }
 
-export function clampToBounds(p: MapPoint): MapPoint {
+export function clampToBounds(p: MapPoint, b: PlaceBounds): MapPoint {
   return {
-    x: Math.min(PLACE_BOUNDS.maxX, Math.max(PLACE_BOUNDS.minX, p.x)),
-    y: Math.min(PLACE_BOUNDS.maxY, Math.max(PLACE_BOUNDS.minY, p.y))
+    x: Math.min(b.maxX, Math.max(b.minX, p.x)),
+    y: Math.min(b.maxY, Math.max(b.minY, p.y))
   };
 }
 
@@ -124,7 +136,7 @@ export interface Road {
 
 // Main roads as a few real points each. Not drawn (the basemap shows them); used for
 // "distance to main road", place labels and drive-time isochrones.
-export const ROADS: Road[] = [
+const PILOT_ROADS: Road[] = [
   {
     name: 'Jl. Mayjen Sungkono',
     kmh: 28,
@@ -158,7 +170,7 @@ export const ROADS: Road[] = [
   }
 ];
 
-const LOCALITIES: { name: string; at: MapPoint }[] = [
+const PILOT_LOCALITIES: { name: string; at: MapPoint }[] = [
   { name: 'Pakal', at: at(-7.2258, 112.6158) },
   { name: 'Benowo', at: at(-7.2339, 112.6153) },
   { name: 'Sambikerep', at: at(-7.2777, 112.6621) },
@@ -175,6 +187,25 @@ const LOCALITIES: { name: string; at: MapPoint }[] = [
   { name: 'Lidah Kulon', at: at(-7.2997, 112.6555) },
   { name: 'Citraland', at: at(-7.2871, 112.6404) },
   { name: 'Lontar', at: at(-7.2842, 112.6696) }
+];
+
+const latLng = ([lat, lng]: [number, number]) => at(lat, lng);
+
+export const ROADS: Road[] = [
+  ...PILOT_ROADS,
+  ...REGION_DATA.flatMap((r) =>
+    r.roads.map((road) => ({
+      name: road.name,
+      kmh: road.kmh,
+      path: road.path.map(latLng),
+      gates: road.gates?.map(latLng)
+    }))
+  )
+];
+
+const LOCALITIES = [
+  ...PILOT_LOCALITIES,
+  ...REGION_DATA.flatMap((r) => r.areas.map(([name, lat, lng]) => ({ name, at: at(lat, lng) })))
 ];
 
 /** Within this distance a site counts as "on" the road (label and full access score). */
@@ -274,8 +305,24 @@ const GRID_FREE_M = 1200;
 /** Draws the SPKLU's peak plus its transformer reservation on the feeder (calibrated). */
 const PEAK_FACTOR = 2.92;
 const CAPTURE_KW = 345;
-const KWH_PER_EV = 6.81;
-const EV_DISPLAY_FACTOR = 14.78;
+// Candidate EV counts were rescaled ×0.55 to real ownership (Dec 2026); kWh per car rose to
+// match, so the simulated demand stays where it was calibrated.
+const KWH_PER_EV = 12.38;
+
+/**
+ * Candidate EV counts grow with each area's car total, so the demand model (calibrated on the
+ * pilot) gets them back on the pilot's scale, times how busy public chargers are in that
+ * province (cars per SPKLU unit, data/java.ts): Jabodetabek chargers serve 3–4× more cars.
+ */
+function marketDepth(p: MapPoint) {
+  const pilot = getRegion(PILOT_REGION_ID);
+  const area = regionAt(p) ?? pilot;
+  const busy = carsPerUnit(getProvince(area.province)) / carsPerUnit(getProvince(pilot.province));
+  return (pilot.evTotal / area.evTotal) * Math.min(2, Math.sqrt(busy));
+}
+
+/** Distance-weighted candidate EV counts → cars within 10 minutes (calibrated on the pilot). */
+const EV_DISPLAY_FACTOR = 1.6;
 const CASE_FACTOR: Record<PaybackCase, number> = { optimis: 1.3, moderat: 1, pesimis: 0.65 };
 /**
  * Highest share of the day the chargers can be busy, per case. Each case has its own ceiling:
@@ -343,10 +390,11 @@ export function simulate(s: Scenario, weights: Weights): SimResult {
   const land = landNeed(s.dc, s.ac);
 
   // Demand: EV owners around the site, distance-weighted from the candidate survey
-  const evRaw = CANDIDATES.reduce(
+  const evNearby = CANDIDATES.reduce(
     (sum, c) => sum + c.evWithin10Min * Math.exp(-((distanceKm(p, c.position) / EV_SIGMA_KM) ** 2)),
     0
   );
+  const evRaw = evNearby * marketDepth(p);
 
   // Competition: overlap with existing SPKLU catchments; busy stations leave demand unmet
   let competition = 0;
@@ -363,7 +411,7 @@ export function simulate(s: Scenario, weights: Weights): SimResult {
 
   const access = clamp15(5 - 3 * Math.min(1, place.roadMeters / ACCESS_RAMP_M));
   const market: MarketIndicators = {
-    demand: clamp15(1 + 4 * (1 - Math.exp(-evRaw / 900))),
+    demand: clamp15(1 + 4 * (1 - Math.exp(-evRaw / 495))),
     gap: clamp15(5 - 4.4 * competition),
     access,
     queue: clamp15(1 + 4 * Math.min(1, queueSignal * 2.2))
@@ -432,7 +480,7 @@ export function simulate(s: Scenario, weights: Weights): SimResult {
     investBillion,
     opexMillion: opex,
     payback,
-    evReach: Math.round((evRaw * EV_DISPLAY_FACTOR) / 100) * 100,
+    evReach: Math.round((evNearby * EV_DISPLAY_FACTOR) / 10) * 10,
     overlap,
     land,
     place,

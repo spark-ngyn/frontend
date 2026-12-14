@@ -3,6 +3,7 @@
 import {
   FEEDERS,
   SAFE_LOAD_PCT,
+  feedersIn,
   feederHeadroomMw,
   feederStatus,
   hourlyLoad
@@ -44,7 +45,9 @@ export const STATUS_META: Record<
   }
 };
 
-export const FEEDERS_BY_LOAD = FEEDERS.toSorted((a, b) => b.loadPct - a.loadPct);
+/** One UP3 area's feeders, fullest first. */
+export const feedersByLoad = (region: string) =>
+  feedersIn(region).toSorted((a, b) => b.loadPct - a.loadPct);
 
 export function stationsThatFit(f: Feeder) {
   return Math.floor(feederHeadroomMw(f) / FAST_STATION_MW + 1e-9);
@@ -137,9 +140,9 @@ const TRAFO_KVA = [400, 630, 1000, 1600];
 export function suggestion(f: Feeder, d: DailyLoad, name: string): string {
   const status = feederStatus(f.loadPct);
   if (status === 'critical') {
-    const sibling = FEEDERS.filter((o) => o.substation === f.substation && o.id !== f.id).toSorted(
-      (a, b) => feederHeadroomMw(b) - feederHeadroomMw(a)
-    )[0];
+    const sibling = FEEDERS.filter(
+      (o) => o.region === f.region && o.substation === f.substation && o.id !== f.id
+    ).toSorted((a, b) => feederHeadroomMw(b) - feederHeadroomMw(a))[0];
     return sibling
       ? `Saran: penyulang ini sudah penuh. Pindahkan sebagian beban ke penyulang ${sibling.name} (sisa ${formatNumber(feederHeadroomMw(sibling), 1)} MW) atau tambah penyulang baru sebelum membangun.`
       : 'Saran: penyulang ini sudah penuh. Tambah penyulang baru sebelum membangun SPKLU.';

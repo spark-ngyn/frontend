@@ -25,8 +25,8 @@ import {
   POIS,
   POI_KIND_LABEL,
   REACH_RINGS,
-  UNSERVED_LABEL_AT,
-  UNSERVED_PATH,
+  UNSERVED,
+  hexesIn,
   type Hex,
   type PoiKind
 } from './data';
@@ -64,13 +64,21 @@ const LEVEL_OPACITY = [0, 0.28, 0.5, 0.66, 0.78, 0.86];
  * One month of demand hexagons. Memoised: hover state lives outside. No pointer events:
  * hover is a geometric hit-test on the map (hexAt), so drags pass straight through.
  */
-const HexGroup = memo(function HexGroup({ prev, shown }: { prev: boolean; shown: boolean }) {
+const HexGroup = memo(function HexGroup({
+  region,
+  prev,
+  shown
+}: {
+  region: string;
+  prev: boolean;
+  shown: boolean;
+}) {
   return (
     <g
       className='transition-opacity duration-300 ease-(--ease-out)'
       style={{ opacity: shown ? 1 : 0 }}
     >
-      {HEXES.map((h) => (
+      {hexesIn(region).map((h) => (
         <polygon
           key={h.id}
           points={h.points}
@@ -140,6 +148,8 @@ function SelectedHex({ hex, compare }: { hex: Hex; compare: boolean }) {
 }
 
 interface SvgLayersProps {
+  /** UP3 area whose demand grid is drawn. */
+  region: string;
   layers: { demand: boolean; unserved: boolean; feeders: boolean; reach: boolean };
   compare: boolean;
   hovered: Hex | null;
@@ -147,7 +157,14 @@ interface SvgLayersProps {
   reachCenter: MapPoint | null;
 }
 
-export function SvgLayers({ layers, compare, hovered, selectedHex, reachCenter }: SvgLayersProps) {
+export function SvgLayers({
+  region,
+  layers,
+  compare,
+  hovered,
+  selectedHex,
+  reachCenter
+}: SvgLayersProps) {
   return (
     <svg
       aria-hidden
@@ -158,23 +175,26 @@ export function SvgLayers({ layers, compare, hovered, selectedHex, reachCenter }
     >
       {/* Demand: this month and last month cross-fade */}
       <g className={FADE} style={{ opacity: layers.demand ? 1 : 0 }}>
-        <HexGroup prev={false} shown={!compare} />
-        <HexGroup prev shown={compare} />
+        <HexGroup region={region} prev={false} shown={!compare} />
+        <HexGroup region={region} prev shown={compare} />
         {selectedHex && layers.demand && <SelectedHex hex={selectedHex} compare={compare} />}
         {hovered && layers.demand && <HoveredHex hex={hovered} compare={compare} />}
       </g>
 
       {/* Belum terlayani */}
       <g className={FADE} style={{ opacity: layers.unserved ? 1 : 0 }}>
-        <path
-          d={UNSERVED_PATH}
-          fill='var(--text-primary)'
-          fillOpacity={0.07}
-          stroke='var(--brand-teal-600)'
-          strokeWidth={2}
-          strokeDasharray='5 5'
-          vectorEffect='non-scaling-stroke'
-        />
+        {UNSERVED.map((u) => (
+          <path
+            key={u.region}
+            d={u.path}
+            fill='var(--text-primary)'
+            fillOpacity={0.07}
+            stroke='var(--brand-teal-600)'
+            strokeWidth={2}
+            strokeDasharray='5 5'
+            vectorEffect='non-scaling-stroke'
+          />
+        ))}
       </g>
 
       {/* Drive-time rings around the selected (or best) candidate */}
@@ -254,11 +274,13 @@ export function SvgLayers({ layers, compare, hovered, selectedHex, reachCenter }
 export function UnservedLabel({ on }: { on: boolean }) {
   return (
     <MarkerLayer on={on}>
-      <MapMarker at={UNSERVED_LABEL_AT} interactive={false}>
-        <span className='bg-brand-teal-600 block rounded-md px-2 py-1 text-xs leading-4 font-semibold whitespace-nowrap text-white shadow-sm'>
-          Belum terlayani · &gt;10 menit ke SPKLU
-        </span>
-      </MapMarker>
+      {UNSERVED.map((u) => (
+        <MapMarker key={u.region} at={u.labelAt} interactive={false}>
+          <span className='bg-brand-teal-600 block rounded-md px-2 py-1 text-xs leading-4 font-semibold whitespace-nowrap text-white shadow-sm'>
+            Belum terlayani · &gt;10 menit ke SPKLU
+          </span>
+        </MapMarker>
+      ))}
     </MarkerLayer>
   );
 }
@@ -369,10 +391,14 @@ export function StationPins({ on, selectedId, onSelect }: StationPinsProps) {
             data-map-interactive
             initial={reduce ? false : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.2, delay: 0.1 + i * 0.03, ease: [0.23, 1, 0.32, 1] }}
+            transition={{
+              duration: 0.2,
+              delay: 0.1 + Math.min(i, 12) * 0.03,
+              ease: [0.23, 1, 0.32, 1]
+            }}
             onClick={() => onSelect(s)}
             aria-label={`SPKLU ${s.name}, ${UTILIZATION_LABEL[s.utilization].toLowerCase()}`}
-            title={`SPKLU ${s.name} · ${UTILIZATION_LABEL[s.utilization]}`}
+            title={`SPKLU ${s.name} · ${s.city} · ${UTILIZATION_LABEL[s.utilization]}`}
             className='focus-visible:ring-ring pointer-events-auto block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
           >
             <PinExisting
@@ -493,7 +519,7 @@ export function HexTooltip({ hex, compare }: { hex: Hex | null; compare: boolean
         </span>
         <span className='text-[11px] leading-4 opacity-70'>
           {DEMAND_LABEL[compare ? shown.prevLevel : shown.level]} · peringkat {shown.rank} dari{' '}
-          {HEXES.length}
+          {shown.of}
         </span>
         <span className='border-card/15 mt-0.5 flex items-center gap-1 border-t pt-1.5 text-[11px] leading-4 font-medium'>
           Klik untuk ringkasan area

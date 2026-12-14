@@ -2,6 +2,7 @@
 // payback, plan, feeder), calibrated so Citraland Barat reproduces the Figma figures
 // (1.300 kWh/hari, Rp 126 jt/bln, margin Rp 58 jt, NPV Rp 1,8 M, IRR 24,8%).
 import { EXISTING_STATIONS, SAFE_LOAD_PCT, feederStatus } from '../../data/network';
+import { REGION_DATA } from '../../data/region-data';
 import { formatNumber } from '../../lib/format';
 import { at, distanceKm } from '../../lib/geo';
 import {
@@ -186,7 +187,7 @@ const REACH_KM = 3;
 /** Anything this close is the site itself (an existing station, or the mall the pin sits in). */
 const SAME_SITE_KM = 0.15;
 
-const POIS: { name: string; position: MapPoint }[] = [
+const PILOT_POIS: { name: string; position: MapPoint }[] = [
   { name: 'Pakuwon Mall', position: at(-7.28906, 112.67561) },
   { name: 'Lenmarc Mall', position: at(-7.2907, 112.6764) },
   { name: 'Ciputra World', position: at(-7.293, 112.7198) },
@@ -203,6 +204,11 @@ const POIS: { name: string; position: MapPoint }[] = [
   { name: 'Pasar Asemrowo', position: at(-7.2421, 112.6893) },
   { name: 'Ruko Darmo Permai', position: at(-7.285, 112.6935) },
   { name: 'Kupang Indah', position: at(-7.2789, 112.7055) }
+];
+
+const POIS = [
+  ...PILOT_POIS,
+  ...REGION_DATA.flatMap((r) => r.pois.map((p) => ({ name: p.name, position: at(p.lat, p.lng) })))
 ];
 
 /** "450 m" under 1 km, "1,4 km" above. */

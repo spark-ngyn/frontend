@@ -1,6 +1,7 @@
 'use client';
 
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   AnimatePresence,
@@ -25,13 +26,16 @@ const GUIDE = {
       icon: 'mapPin',
       text: 'Klik kotak, titik kandidat, atau SPKLU untuk membuka ringkasannya.'
     },
-    { icon: 'layers', text: 'Pilih lapisan yang ingin ditampilkan di panel kiri.' }
+    { icon: 'layers', text: 'Pilih lapisan yang ingin ditampilkan di panel kiri.' },
+    { icon: 'zoomOut', text: 'Perkecil peta untuk melihat SPKLU di seluruh Jawa.' }
   ]
 } satisfies MapGuide;
 import { PinExisting } from '../components/pins';
-import { kmToPx } from '../lib/geo';
+import { at, kmToPx, zoomToScale } from '../lib/geo';
 import type { MapPoint, ScoredCandidate } from '../types';
-import { HEXES, INITIAL_VIEW, hexAt, type Bounds } from './data';
+import { getRegion, regionView, shortUnit } from '../data/regions';
+import { useSpark } from '../store';
+import { HEXES, hexAt, type Bounds } from './data';
 import { LayerChip } from './layer-panel';
 import {
   CandidatePins,
@@ -69,6 +73,7 @@ export function PetaMap({
   className
 }: PetaMapProps) {
   const { layers, recFilter, compare, panelOpen } = usePeta();
+  const { area } = useSpark();
   const reduce = useReducedMotion();
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const hoveredRef = useRef<number | null>(null);
@@ -78,12 +83,13 @@ export function PetaMap({
   // interrupt it. Re-render only when the hexagon under the pointer changes.
   const handleHover = useCallback(
     (point: MapPoint | null) => {
-      const id = layers.demand && point ? (hexAt(point)?.id ?? null) : null;
+      const hex = layers.demand && point ? hexAt(point) : null;
+      const id = hex && hex.region === area.id ? hex.id : null;
       if (id === hoveredRef.current) return;
       hoveredRef.current = id;
       setHoveredId(id);
     },
-    [layers.demand]
+    [layers.demand, area.id]
   );
   const hovered = layers.demand && hoveredId !== null ? HEXES[hoveredId] : null;
   const selectedHex = selection?.kind === 'hex' ? selection.hex : null;
@@ -91,10 +97,11 @@ export function PetaMap({
   // A click (not a drag) on the map: open the hexagon's summary, or close the card
   const handleMapClick = useCallback(
     (point: MapPoint) => {
-      const hex = layers.demand ? hexAt(point) : null;
+      const found = layers.demand ? hexAt(point) : null;
+      const hex = found && found.region === area.id ? found : null;
       onSelect(hex && hex.id !== selectedHex?.id ? { kind: 'hex', hex } : null);
     },
-    [layers.demand, onSelect, selectedHex?.id]
+    [layers.demand, onSelect, selectedHex?.id, area.id]
   );
 
   // Visible bounds: MapCanvas reports every frame the view moves; report upward once the
@@ -130,21 +137,23 @@ export function PetaMap({
 
   const overlay = (
     <>
-      <AnimatePresence>
-        {!panelOpen && (
-          <motion.div
-            key='chip'
-            className='absolute top-4 left-4 z-20'
-            initial={{ opacity: 0, scale: reduce ? 1 : 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.12 } }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            style={{ transformOrigin: 'top left' }}
-          >
-            <LayerChip />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className='absolute top-4 left-4 z-20 flex flex-wrap gap-2'>
+        <AnimatePresence initial={false}>
+          {!panelOpen && (
+            <motion.div
+              key='chip'
+              initial={{ opacity: 0, scale: reduce ? 1 : 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.2, ease: EASE_OUT }}
+              style={{ transformOrigin: 'top left' }}
+            >
+              <LayerChip />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <ScopeButton mapRef={mapRef} zoom={zoom} region={area.id} />
+      </div>
 
       <AnimatePresence>
         {compare && (
@@ -196,10 +205,10 @@ export function PetaMap({
     >
       <MapCanvas
         ref={mapRef}
-        initialView={INITIAL_VIEW}
+        initialView={regionView(area)}
         minZoom={0.6}
         maxZoom={6}
-        ariaLabel='Peta potensi SPKLU Surabaya Barat'
+        ariaLabel={`Peta potensi SPKLU ${area.unit}`}
         guide={GUIDE}
         className='border-border-default absolute inset-0 rounded-2xl border'
         onBackgroundClick={handleMapClick}
@@ -208,6 +217,7 @@ export function PetaMap({
         overlay={overlay}
       >
         <SvgLayers
+          region={area.id}
           layers={layers}
           compare={compare}
           hovered={hovered}
@@ -320,5 +330,41 @@ function ScaleBar({ zoom }: { zoom: MotionValue<number> }) {
         style={{ scaleX, originX: 0 }}
       />
     </div>
+  );
+}
+
+/** Below this map scale the view shows (most of) Java rather than one UP3. */
+const WIDE_SCALE = zoomToScale(7.5);
+const JAVA_VIEW = { center: at(-7.35, 110.45), zoom: zoomToScale(5.6) };
+
+/** One click between the UP3 detail and all SPKLU on Java, for people who don't zoom maps. */
+function ScopeButton({
+  mapRef,
+  zoom,
+  region
+}: {
+  mapRef: React.RefObject<MapHandle | null>;
+  zoom: MotionValue<number>;
+  region: string;
+}) {
+  const area = getRegion(region);
+  const [wide, setWide] = useState(() => zoom.get() < WIDE_SCALE);
+  useMotionValueEvent(zoom, 'change', (k) => setWide(k < WIDE_SCALE));
+  const target = wide ? regionView(area) : JAVA_VIEW;
+  return (
+    <Button
+      type='button'
+      variant='outline'
+      data-map-interactive
+      onClick={() => mapRef.current?.flyTo(target.center, target.zoom)}
+      className='bg-card border-border-default text-text-primary hover:bg-bg-subtle h-10 gap-2 rounded-xl px-3 text-sm font-semibold shadow-md active:scale-[0.98]'
+    >
+      {wide ? (
+        <Icons.locate className='text-brand-blue-600 size-[18px]' />
+      ) : (
+        <Icons.map className='text-brand-blue-600 size-[18px]' />
+      )}
+      {wide ? `Kembali ke ${shortUnit(area)}` : 'Lihat se-Jawa'}
+    </Button>
   );
 }

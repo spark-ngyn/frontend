@@ -1,31 +1,48 @@
-// Dummy data for "Ringkasan SPKLU Jawa Timur". Monthly series drive every period-dependent
-// number on the page, so the KPI cards, the chart and the footnote always agree.
-import { PRIORITY_REGIONS } from '../data/network';
+// Ringkasan SPKLU Pulau Jawa. Monthly series drive every period-dependent number on the page,
+// so the KPI cards, the chart and the footnote always agree. Units and EV totals end at the
+// province figures in data/java.ts; energy and utilisation are modelled from those units,
+// not taken from any operator's transaction records.
+import { JAVA_TOTAL, PRIORITY_AREAS } from '../data/java';
 import type { Recommendation } from '../types';
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov'];
 
-/** Energi terjual per bulan, ribu kWh. */
-export const ENERGY_2026 = [310, 352, 401, 448, 502, 561, 618, 655, 702, 748, 790];
-export const ENERGY_2025 = [82, 94, 106, 120, 134, 148, 165, 175, 186, 199, 210.6];
+/**
+ * Energi terjual per bulan, ribu kWh, all SPKLU on Java. About 1.700–1.800 kWh per unit a
+ * month in 2026; Lebaran (Mar 2026, end of Mar 2025) shows as a bump.
+ */
+export const ENERGY_2026 = [5480, 5390, 6610, 5940, 6230, 6480, 6870, 6950, 7180, 7460, 7720];
+export const ENERGY_2025 = [1720, 1690, 2280, 2610, 2590, 2860, 3170, 3420, 3740, 4090, 4460];
 
-/** Average tariff, Rp miliar per ribu kWh (Rp 2.464/kWh in 2026, Rp 2.716/kWh in 2025). */
-const TARIFF_2026 = 0.002464;
-const TARIFF_2025 = 0.002716;
+/** Average price paid incl. PPJ, Rp miliar per ribu kWh (≈ Rp 2.575/kWh 2026, Rp 2.545/kWh 2025). */
+const TARIFF_2026 = 0.002575;
+const TARIFF_2025 = 0.002545;
 
-/** SPKLU units and locations at the end of each month; Dec 2025 closed at 277 units. */
-const UNITS_DEC_2025 = 277;
-const SPKLU_UNITS = [280, 284, 287, 290, 294, 298, 301, 305, 308, 312, 315];
-const SPKLU_LOCATIONS = [160, 162, 164, 166, 168, 170, 171, 173, 175, 177, 178];
+/** SPKLU units (every operator) and locations at the end of each month; Dec 2025 per ESDM. */
+const UNITS_DEC_2025 = JAVA_TOTAL.units2025;
+const SPKLU_UNITS = [3624, 3688, 3757, 3821, 3893, 3970, 4042, 4111, 4185, 4268, JAVA_TOTAL.units];
+const SPKLU_LOCATIONS = [1611, 1639, 1670, 1698, 1730, 1764, 1796, 1827, 1860, 1897, 1937];
 
-/** Share of time machines are charging, %. */
-const UTIL_2026 = [19.6, 19.3, 19.0, 18.8, 18.6, 18.4, 18.2, 18.0, 17.8, 17.7, 17.0];
-const UTIL_2025 = [21.0, 21.0, 20.9, 20.8, 20.7, 20.6, 20.4, 20.2, 20.1, 20.0, 19.8];
-export const UTIL_TARGET = 25;
+/** Share of time machines are charging, %: energy per unit ÷ what a unit could deliver. */
+const UTIL_2026 = [9.6, 9.3, 11.2, 9.9, 10.2, 10.4, 10.8, 10.8, 10.9, 11.2, 11.3];
+const UTIL_2025 = [4.1, 3.9, 5.2, 5.8, 5.6, 6.0, 6.5, 6.8, 7.3, 7.7, 8.2];
+export const UTIL_TARGET = 15;
 
-/** Registered EVs (Samsat data lags one month) and year-on-year growth, %. */
-const EV_REGISTERED = [27150, 28300, 29500, 30700, 32000, 33400, 34800, 36300, 37900, 39800, 41820];
-const EV_YOY = [49, 50, 51, 52, 53, 54, 55, 56, 56, 57, 58];
+/** Battery-electric cars on Java (estimate, one month behind) and year-on-year growth, %. */
+const EV_REGISTERED = [
+  134_700,
+  141_200,
+  148_000,
+  154_600,
+  161_900,
+  169_000,
+  176_100,
+  183_500,
+  191_600,
+  200_300,
+  JAVA_TOTAL.evCars
+];
+const EV_YOY = [112, 108, 104, 100, 97, 94, 92, 90, 88, 86, 85];
 
 export interface Period {
   id: string;
@@ -123,7 +140,7 @@ export function summarize(period: Period): PeriodSummary {
     utilizationDelta: utilization - mean(slice(UTIL_2025)),
     evRegistered: EV_REGISTERED[end],
     evGrowthPct: EV_YOY[end],
-    evSource: `Samsat, ${sourceMonth}`,
+    evSource: `Estimasi, ${sourceMonth}`,
     growthMultiple: energy / energyPrev,
     months: slice(MONTHS).map((month, i) => ({
       index: start + i,
@@ -135,129 +152,11 @@ export function summarize(period: Period): PeriodSummary {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Peta prioritas: one entry per UP3 region drawn on the 660 × 400 province map.
+// Peta prioritas
 
-export interface MapRegion {
-  id: string;
-  name: string;
-  recommendation: Recommendation;
-  score: number;
-  note: string;
-  /** Centre of the region's bounding box, used to anchor the hover tooltip. */
-  center: { x: number; y: number };
-  /** Plain name label (non-priority regions), top-left in map px. */
-  label?: { x: number; y: number };
-  /** Numbered pill (priority regions), top-left in map px. */
-  pill?: { x: number; y: number };
-}
-
-const priority = (id: string) => {
-  const region = PRIORITY_REGIONS.find((r) => r.id === id);
-  if (!region) throw new Error(`Unknown priority region ${id}`);
-  return region;
-};
-
-const fromPriority = (
-  id: string,
-  shortName: string,
-  center: MapRegion['center'],
-  pill: MapRegion['pill']
-): MapRegion => {
-  const region = priority(id);
-  return {
-    id,
-    name: shortName,
-    recommendation: region.recommendation,
-    score: region.score,
-    note: region.note,
-    center,
-    pill
-  };
-};
-
-export const MAP_REGIONS: MapRegion[] = [
-  fromPriority('up3-surabaya-barat', 'UP3 Surabaya Barat', { x: 337, y: 90 }, { x: 241.2, y: 22 }),
-  fromPriority('up3-gresik', 'Gresik', { x: 273, y: 88 }, { x: 210.5, y: 72 }),
-  fromPriority('up3-sidoarjo', 'Sidoarjo', { x: 342, y: 165 }, { x: 346, y: 140 }),
-  fromPriority('up3-malang', 'Malang', { x: 332, y: 261 }, { x: 277.5, y: 250 }),
-  fromPriority('up3-banyuwangi', 'Banyuwangi', { x: 612, y: 301 }, { x: 533.5, y: 288 }),
-  {
-    id: 'up3-mojokerto',
-    name: 'Mojokerto',
-    recommendation: 'optimize',
-    score: 68,
-    note: '6 SPKLU di jalur tol, 2 sering antre',
-    center: { x: 270, y: 179 },
-    label: { x: 257.5, y: 162 }
-  },
-  {
-    id: 'up3-pasuruan',
-    name: 'Pasuruan',
-    recommendation: 'partnership',
-    score: 70,
-    note: 'Rest area tol siap bermitra',
-    center: { x: 419, y: 236 },
-    label: { x: 386, y: 196 }
-  },
-  {
-    id: 'up3-kediri',
-    name: 'Kediri',
-    recommendation: 'optimize',
-    score: 64,
-    note: 'Mesin lama, daya 22 kW',
-    center: { x: 225, y: 230 },
-    label: { x: 200.5, y: 220 }
-  },
-  {
-    id: 'up3-madiun',
-    name: 'Madiun',
-    recommendation: 'optimize',
-    score: 58,
-    note: '4 SPKLU jarang dipakai',
-    center: { x: 128, y: 150 },
-    label: { x: 117, y: 168 }
-  },
-  {
-    id: 'up3-ponorogo',
-    name: 'Ponorogo',
-    recommendation: 'explore',
-    score: 46,
-    note: 'Data lalu lintas belum lengkap',
-    center: { x: 102, y: 249 },
-    label: { x: 89, y: 248 }
-  },
-  {
-    id: 'up3-bojonegoro',
-    name: 'Bojonegoro',
-    recommendation: 'explore',
-    score: 49,
-    note: 'Pemilik EV masih sedikit',
-    center: { x: 159, y: 93 },
-    label: { x: 143.5, y: 104 }
-  },
-  {
-    id: 'up3-jember',
-    name: 'Jember',
-    recommendation: 'optimize',
-    score: 66,
-    note: '3 SPKLU kampus perlu mesin tambahan',
-    center: { x: 490, y: 275 },
-    label: { x: 483.5, y: 274 }
-  },
-  {
-    id: 'up3-situbondo',
-    name: 'Situbondo',
-    recommendation: 'explore',
-    score: 52,
-    note: 'Jalur pantura, survei lahan berjalan',
-    center: { x: 564, y: 225 },
-    label: { x: 529.5, y: 196 }
-  }
-];
-
-/** Rank (1–5) of each priority region, by its order in PRIORITY_REGIONS. */
+/** Rank (1–5) of each priority kab/kota, by its order in PRIORITY_AREAS. */
 export const PRIORITY_RANK: Record<string, number> = Object.fromEntries(
-  PRIORITY_REGIONS.map((region, i) => [region.id, i + 1])
+  PRIORITY_AREAS.map((area, i) => [area.id, i + 1])
 );
 
 /** Choropleth fills: the design's pastel map swatches (theme tokens, so dark mode works). */
@@ -286,45 +185,45 @@ export const DECISIONS: {
 }[] = [
   {
     rec: 'invest',
-    count: 12,
+    count: 64,
     unit: 'lokasi',
     note: 'Dibangun dengan anggaran PLN'
   },
   {
     rec: 'partnership',
-    count: 18,
+    count: 97,
     unit: 'lokasi',
     note: 'Kerja sama dengan pemilik lahan'
   },
   {
     rec: 'optimize',
-    count: 23,
+    count: 212,
     unit: 'SPKLU',
     note: 'Tambah/ganti mesin yang ada'
   },
-  { rec: 'explore', count: 31, unit: 'lokasi', note: 'Lengkapi data dulu' }
+  { rec: 'explore', count: 138, unit: 'lokasi', note: 'Lengkapi data dulu' }
 ];
 
 export const UTILIZATION_BANDS = [
   {
     id: 'busy',
     label: 'Sering antre',
-    hint: 'dipakai > 60% waktu',
-    count: 42,
+    hint: 'dipakai > 18% waktu',
+    count: 412,
     fill: 'bg-status-critical'
   },
   {
     id: 'normal',
     label: 'Normal',
-    hint: 'dipakai 10–60% waktu',
-    count: 177,
+    hint: 'dipakai 5–18% waktu',
+    count: 2236,
     fill: 'bg-border-strong'
   },
   {
     id: 'idle',
     label: 'Jarang dipakai',
-    hint: 'dipakai < 10% waktu',
-    count: 96,
+    hint: 'dipakai < 5% waktu',
+    count: 1711,
     fill: 'bg-brand-blue-600'
   }
 ] as const;

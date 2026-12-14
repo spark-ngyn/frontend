@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import { toast } from 'sonner';
 import { CANDIDATES } from './data/candidates';
 import { REGION_TREE } from './data/network';
+import { PILOT_REGION_ID, getRegion, regionByUnit, type Region } from './data/regions';
 import { DEFAULT_WEIGHTS, rankCandidates, weightsEqual } from './lib/scoring';
 import type { InvestKey, MarketKey, ScoredCandidate, Weights } from './types';
 
@@ -25,6 +26,10 @@ interface SparkState {
   ranked: ScoredCandidate[];
   region: RegionScope;
   setRegion: (region: RegionScope) => void;
+  /** UP3 area the detail screens show: the chosen UP3, or the last one with data. */
+  area: Region;
+  /** Jump to a UP3 area by id (e.g. opening a candidate from another area). */
+  openArea: (id: string) => void;
   dataDate: string;
   refreshing: boolean;
   refreshData: () => Promise<void>;
@@ -34,11 +39,26 @@ const SparkContext = createContext<SparkState | null>(null);
 
 export function SparkProvider({ children }: { children: React.ReactNode }) {
   const [weights, setWeights] = useState<Weights>(DEFAULT_WEIGHTS);
-  const [region, setRegion] = useState<RegionScope>({
+  const [region, setRegionState] = useState<RegionScope>({
     level: 2,
     city: REGION_TREE.cities[0].name,
     unit: REGION_TREE.cities[0].units[0]
   });
+  const [areaId, setAreaId] = useState(PILOT_REGION_ID);
+  const area = getRegion(areaId);
+
+  const setRegion = useCallback((next: RegionScope) => {
+    setRegionState(next);
+    const found = regionByUnit(next.unit);
+    if (found) setAreaId(found.id);
+  }, []);
+
+  const openArea = useCallback((id: string) => {
+    const target = getRegion(id);
+    const city = REGION_TREE.cities.find((c) => c.units.includes(target.unit));
+    setRegionState({ level: 2, city: city?.name ?? REGION_TREE.cities[0].name, unit: target.unit });
+    setAreaId(target.id);
+  }, []);
   const [dataDate, setDataDate] = useState('30 Nov 2026');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -60,7 +80,14 @@ export function SparkProvider({ children }: { children: React.ReactNode }) {
     toast.success('Data diperbarui', { description: 'Sumber: SIMSPKLU, Samsat, beban penyulang.' });
   }, []);
 
-  const ranked = useMemo(() => rankCandidates(CANDIDATES, weights), [weights]);
+  const ranked = useMemo(
+    () =>
+      rankCandidates(
+        CANDIDATES.filter((c) => c.region === areaId),
+        weights
+      ),
+    [areaId, weights]
+  );
 
   const value = useMemo<SparkState>(
     () => ({
@@ -72,6 +99,8 @@ export function SparkProvider({ children }: { children: React.ReactNode }) {
       ranked,
       region,
       setRegion,
+      area,
+      openArea,
       dataDate,
       refreshing,
       refreshData
@@ -83,6 +112,9 @@ export function SparkProvider({ children }: { children: React.ReactNode }) {
       resetWeights,
       ranked,
       region,
+      setRegion,
+      area,
+      openArea,
       dataDate,
       refreshing,
       refreshData

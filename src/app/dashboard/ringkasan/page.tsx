@@ -5,14 +5,14 @@ import { RingkasanPeriodProvider } from '@/features/spklu/ringkasan/period-conte
 import { RingkasanView } from '@/features/spklu/ringkasan/ringkasan-view';
 
 export const metadata: Metadata = {
-  title: 'Ringkasan SPKLU Jawa Timur'
+  title: 'Ringkasan SPKLU Pulau Jawa'
 };
 
 export default function RingkasanPage() {
   return (
     <RingkasanPeriodProvider>
       <PageContainer
-        pageTitle='Ringkasan SPKLU Jawa Timur'
+        pageTitle='Ringkasan SPKLU Pulau Jawa'
         pageDescription='Kondisi SPKLU saat ini dan di mana peluang terbesar bulan ini.'
         pageHeaderAction={<RingkasanHeaderActions />}
       >

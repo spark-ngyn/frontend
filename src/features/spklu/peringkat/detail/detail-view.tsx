@@ -5,8 +5,10 @@ import { Icons } from '@/components/icons';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { RecBadge } from '../../components/badges';
+import { getCandidate } from '../../data/candidates';
 import { useSpark } from '../../store';
 import { GridReadiness, Reach } from './grid-reach';
 import { Payback } from './payback';
@@ -16,7 +18,12 @@ import { SummaryCard } from './summary-card';
 
 /** 04 · Detail Lokasi & Balik Modal. Reads the live ranking so rank and scores follow the weights. */
 export function DetailView({ id }: { id: string }) {
-  const { ranked, weights } = useSpark();
+  const { ranked, weights, area, openArea } = useSpark();
+  // Opened from another area (search, Ringkasan): switch the header to the candidate's UP3
+  const region = getCandidate(id)?.region;
+  useEffect(() => {
+    if (region && region !== area.id) openArea(region);
+  }, [region, area.id, openArea]);
   const candidate = ranked.find((c) => c.id === id);
   // The route already 404s unknown ids; this only guards a stale client state.
   if (!candidate) return null;

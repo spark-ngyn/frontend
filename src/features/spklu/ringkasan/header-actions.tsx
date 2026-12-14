@@ -36,12 +36,12 @@ export function RingkasanHeaderActions() {
           ['Energi terjual (juta kWh)', formatNumber(summary.energyMillion, 2)],
           ['Nilai transaksi (Rp miliar)', formatNumber(summary.transactionBillion, 1)],
           ['Rata-rata keterpakaian (%)', formatNumber(summary.utilizationPct, 1)],
-          ['Mobil listrik terdaftar', summary.evRegistered],
+          ['Mobil listrik (estimasi)', summary.evRegistered],
           ...summary.months.map((m) => [`Energi ${m.month} 2026 (ribu kWh)`, m.current])
         ];
         const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(';')).join('\n');
         const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-        const name = `ringkasan-spklu-jatim-${period.id}-2026.csv`;
+        const name = `ringkasan-spklu-jawa-${period.id}-2026.csv`;
         const link = document.createElement('a');
         link.href = url;
         link.download = name;

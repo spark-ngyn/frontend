@@ -2,8 +2,8 @@
 
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
-import { FEEDERS, feederStatus } from '../data/network';
-import type { GridStatus } from '../types';
+import { feederStatus } from '../data/network';
+import type { Feeder, GridStatus } from '../types';
 import { STATUS_META } from './lib';
 
 const ALL = 'all';
@@ -23,16 +23,17 @@ const TONE: Record<GridStatus | typeof ALL, string> = {
     'bg-status-critical-bg hover:bg-status-critical-bg aria-pressed:bg-status-critical-bg data-pressed:border-status-critical-text'
 };
 
-const count = (s: GridStatus) => FEEDERS.filter((f) => feederStatus(f.loadPct) === s).length;
-
 interface StatusTilesProps {
+  /** The UP3 area's feeders. */
+  feeders: Feeder[];
   filter: GridStatus | null;
   onFilterChange: (filter: GridStatus | null) => void;
 }
 
 /** Ringkasan status: total plus one filter per load band, as one single-choice toggle group. */
-export function StatusTiles({ filter, onFilterChange }: StatusTilesProps) {
-  const substations = new Set(FEEDERS.map((f) => f.substation)).size;
+export function StatusTiles({ feeders, filter, onFilterChange }: StatusTilesProps) {
+  const count = (s: GridStatus) => feeders.filter((f) => feederStatus(f.loadPct) === s).length;
+  const substations = new Set(feeders.map((f) => f.substation)).size;
   const tile = (key: GridStatus | typeof ALL) =>
     cn(
       'h-auto min-w-0 justify-start gap-3.5 rounded-[14px] border-[1.5px] border-transparent px-4 py-3.5 text-left whitespace-normal',
@@ -50,7 +51,7 @@ export function StatusTiles({ filter, onFilterChange }: StatusTilesProps) {
       className='mb-5 grid w-full grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4'
     >
       <ToggleGroupItem value={ALL} className={tile(ALL)}>
-        <Count className='text-text-primary'>{FEEDERS.length}</Count>
+        <Count className='text-text-primary'>{feeders.length}</Count>
         <span className='min-w-0 flex-1'>
           <span className='text-text-primary block text-sm leading-5 font-semibold'>
             penyulang dipantau
