@@ -24,7 +24,6 @@ import {
 } from '@/components/ui/sidebar';
 import { navGroups } from '@/config/nav-config';
 import { useSpark } from '@/features/spklu/store';
-import { useFilteredNavGroups } from '@/hooks/use-nav';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -43,7 +42,6 @@ const itemClass = cn(
 
 export default function AppSidebar() {
   const pathname = usePathname();
-  const groups = useFilteredNavGroups(navGroups);
 
   return (
     <Sidebar collapsible='icon' className='border-border-default'>
@@ -67,14 +65,14 @@ export default function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className='overflow-x-hidden px-4 group-data-[collapsible=icon]:px-4'>
-        {groups.map((group) => (
+        {navGroups.map((group) => (
           <SidebarGroup key={group.label} className='p-0'>
             <SidebarGroupLabel className='text-text-muted h-auto px-0 pb-1 text-[11px] leading-[14px] font-bold tracking-[0.06em] uppercase group-data-[collapsible=icon]:pointer-events-none'>
               {group.label}
             </SidebarGroupLabel>
             <SidebarMenu className='gap-1'>
               {group.items.map((item) => {
-                const Icon = item.icon ? Icons[item.icon] : Icons.logo;
+                const Icon = Icons[item.icon];
                 const active = pathname === item.url || pathname.startsWith(`${item.url}/`);
                 return (
                   <SidebarMenuItem key={item.url}>
@@ -117,7 +115,7 @@ export default function AppSidebar() {
 }
 
 function DataStatus() {
-  const { dataDate, refreshing, refreshData } = useSpark();
+  const { data, refreshing, refreshData } = useSpark();
   const { state, isMobile } = useSidebar();
 
   if (state === 'collapsed' && !isMobile) {
@@ -125,7 +123,7 @@ function DataStatus() {
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
-            tooltip={`Data per ${dataDate} · klik untuk perbarui`}
+            tooltip={`Data per ${data.dataDate} · klik untuk perbarui`}
             className={itemClass}
             onClick={() => void refreshData()}
             disabled={refreshing}
@@ -142,11 +140,9 @@ function DataStatus() {
     <div className='bg-bg-subtle border-border-default mb-1 flex flex-col gap-2.5 rounded-xl border p-3.5'>
       <div className='text-text-primary flex items-center gap-2 text-xs leading-4 font-semibold'>
         <Icons.calendar className='text-brand-blue-600 size-4' />
-        <span aria-live='polite'>Data per {dataDate}</span>
+        <span aria-live='polite'>Data per {data.dataDate}</span>
       </div>
-      <p className='text-text-secondary text-xs leading-4'>
-        Diperbarui tiap bulan. Pembaruan berikutnya 31 Des 2026.
-      </p>
+      <p className='text-text-secondary text-xs leading-4'>Diperbarui tiap bulan.</p>
       <LoadingButton
         variant='outline'
         className='border-border-strong bg-card text-text-primary h-9 w-full rounded-lg text-sm font-semibold'
@@ -155,7 +151,7 @@ function DataStatus() {
         loadingLabel='Memperbarui data…'
       >
         Perbarui data
-        <Icons.upload className='size-4' />
+        <Icons.refresh className='size-4' />
       </LoadingButton>
     </div>
   );
@@ -181,7 +177,7 @@ const GUIDE = [
   {
     icon: Icons.dashboard,
     title: 'Ringkasan',
-    body: 'Kondisi SPKLU se-Jawa dan lima kab/kota dengan peluang terbesar.'
+    body: 'Kondisi SPKLU se-Jawa dan kab/kota dengan peluang terbesar.'
   },
   {
     icon: Icons.map,
@@ -218,7 +214,7 @@ function HelpDialog() {
         <DialogHeader>
           <DialogTitle>Cara memakai SPARK Engine</DialogTitle>
           <DialogDescription>
-            Angka pasti selalu dari data. Gambar stasiun hanya ilustrasi suasana.
+            Lima layar untuk memilih lokasi SPKLU. Gambar stasiun hanya ilustrasi.
           </DialogDescription>
         </DialogHeader>
         <ul className='flex flex-col gap-3'>

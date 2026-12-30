@@ -1,5 +1,5 @@
 // Domain types for SPARK Engine (SPKLU planning across Java; detail screens per UP3).
-// Dummy data only for now; shapes are meant to survive the swap to a real backend.
+// lib/dataset.ts builds them from the backend's dataset (api/types.ts).
 
 export type Recommendation = 'invest' | 'partnership' | 'optimize' | 'explore';
 export type GridStatus = 'ok' | 'warn' | 'critical';
@@ -9,6 +9,83 @@ export type Utilization = 'padat' | 'normal' | 'sepi';
 export interface MapPoint {
   x: number;
   y: number;
+}
+
+export type ProvinceId = 'banten' | 'dki' | 'jabar' | 'jateng' | 'diy' | 'jatim';
+
+export interface Province {
+  id: ProvinceId;
+  name: string;
+  /** Battery-electric cars (estimate). */
+  evCars: number;
+  /** SPKLU units of every operator (estimate). */
+  units: number;
+  recommendation: Recommendation;
+  score: number;
+  note: string;
+  /** Where the name sits on the Ringkasan map. */
+  labelAt: [lat: number, lng: number];
+}
+
+/** One of the kab/kota with the highest combined score. */
+export interface PriorityArea {
+  id: string;
+  name: string;
+  /** Short name for the map pill. */
+  short: string;
+  province: ProvinceId;
+  score: number;
+  recommendation: Recommendation;
+  note: string;
+  /** City centre. */
+  at: [lat: number, lng: number];
+  /** Where its numbered pill sits on the Ringkasan map (callout when apart). */
+  pillAt: [lat: number, lng: number];
+  pilot: boolean;
+}
+
+/** A UP3 area with detail data: candidates, feeders and a 500 m demand grid. */
+export interface Region {
+  id: string;
+  unit: string;
+  province: ProvinceId;
+  box: { north: number; south: number; west: number; east: number };
+  center: [lat: number, lng: number];
+  /** Battery-electric cars living in the box (estimate). */
+  evTotal: number;
+  /** First spot the simulator opens on. */
+  defaultSite: { lat: number; lng: number; label: string };
+}
+
+export interface Poi {
+  id: string;
+  region: string;
+  name: string;
+  kind: 'mal' | 'kampus' | 'kantor' | 'hotel' | 'publik';
+  position: MapPoint;
+  /** An SPKLU pin sits on the same spot: draw the icon beside it, not under it. */
+  besideStation: boolean;
+}
+
+export interface Road {
+  name: string;
+  /** Typical driving speed along the road. */
+  kmh: number;
+  path: MapPoint[];
+  /** Toll roads: only enter or leave at these gates. Empty for ordinary roads. */
+  gates: MapPoint[];
+}
+
+export interface Locality {
+  name: string;
+  at: MapPoint;
+}
+
+/** "Belum terlayani": more than 10 minutes' drive to the nearest SPKLU. */
+export interface UnservedArea {
+  region: string;
+  path: string;
+  labelAt: MapPoint;
 }
 
 export interface MarketIndicators {
@@ -43,7 +120,7 @@ export interface Weights {
 
 export interface Candidate {
   id: string;
-  /** UP3 area id (data/regions.ts). */
+  /** UP3 area id. */
   region: string;
   name: string;
   district: string;
@@ -56,8 +133,6 @@ export interface Candidate {
   /** Indicator values 1–5 (decimals allowed). */
   market: MarketIndicators;
   invest: InvestIndicators;
-  /** One-line notes shown under each indicator on the detail page. */
-  evidence: Record<MarketKey | InvestKey, string>;
   grid: GridStatus;
   feederId: string;
   evWithin10Min: number;
@@ -110,6 +185,8 @@ export interface Feeder {
   substation: string;
   loadPct: number;
   capacityMw: number;
+  /** 24 values, 00.00 to 23.00. */
+  hourlyLoadMw: number[];
   /** Polyline on the basemap. */
   path: MapPoint[];
   labelAt: MapPoint;
@@ -127,8 +204,8 @@ export interface Notification {
   title: string;
   body: string;
   time: string;
-  tone: GridStatus | 'info';
+  tone: GridStatus;
   href: string;
   /** UP3 area the link opens in. */
-  region?: string;
+  region: string;
 }

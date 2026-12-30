@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Panel } from '../components/panel';
+import { useSpark } from '../store';
 import type { Recommendation } from '../types';
 import { GhostLink } from './ghost-link';
 import { EvGrowthCard, PriorityList } from './priority-list';
@@ -9,6 +10,7 @@ import { MapLegend, PriorityMap } from './priority-map';
 
 /** Map + ranked list share one selection: clicking either side highlights the other. */
 export function PrioritySection() {
+  const { data } = useSpark();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<Recommendation>>(new Set());
@@ -42,7 +44,7 @@ export function PrioritySection() {
       </Panel>
 
       <Panel
-        title='5 kab/kota prioritas'
+        title={`${data.priorityAreas.length} kab/kota prioritas`}
         description='Skor gabungan daya tarik pasar & kesiapan investasi'
         action={<GhostLink href='/dashboard/peringkat'>Semua</GhostLink>}
         className='flex flex-col'

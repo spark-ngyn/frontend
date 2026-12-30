@@ -20,9 +20,9 @@ import { cn } from '@/lib/utils';
 import { SettingsSection } from './settings-section';
 
 const MODES = [
-  { value: 'light', label: 'Light', icon: Icons.sun },
-  { value: 'dark', label: 'Dark', icon: Icons.moon },
-  { value: 'system', label: 'System', icon: Icons.laptop }
+  { value: 'light', label: 'Terang', icon: Icons.sun },
+  { value: 'dark', label: 'Gelap', icon: Icons.moon },
+  { value: 'system', label: 'Ikut sistem', icon: Icons.laptop }
 ] as const;
 
 // next-themes only knows the mode in the browser; render no selection on the server
@@ -45,13 +45,13 @@ export function AppearanceSettings() {
 
   return (
     <SettingsSection
-      title='Appearance'
-      description='Pick a theme and mode. Changes apply right away and are remembered on this device.'
+      title='Tampilan'
+      description='Pilih tema dan mode. Perubahan langsung berlaku dan diingat di perangkat ini.'
     >
       <FieldSet>
-        <FieldLegend variant='label'>Theme</FieldLegend>
+        <FieldLegend variant='label'>Tema</FieldLegend>
         <FieldDescription>
-          Each card is drawn with that theme&apos;s own colors and fonts.
+          Tiap kartu memakai warna dan huruf dari tema itu sendiri.
         </FieldDescription>
         <RadioGroup
           value={activeTheme}
@@ -96,9 +96,9 @@ export function AppearanceSettings() {
       </FieldSet>
 
       <FieldSet>
-        <FieldLegend variant='label'>Sidebar</FieldLegend>
+        <FieldLegend variant='label'>Menu samping</FieldLegend>
         <FieldDescription>
-          How the sidebar starts on desktop. ⌘B toggles it any time.
+          Bentuk menu samping di layar lebar. Ctrl+B untuk mengubahnya kapan saja.
         </FieldDescription>
         <RadioGroup
           value={open ? 'expanded' : 'collapsed'}
@@ -106,8 +106,8 @@ export function AppearanceSettings() {
           className='grid-cols-2'
         >
           {[
-            { value: 'expanded', label: 'Expanded', hint: 'Icons and labels' },
-            { value: 'collapsed', label: 'Collapsed', hint: 'Icons only' }
+            { value: 'expanded', label: 'Lebar', hint: 'Ikon dan nama menu' },
+            { value: 'collapsed', label: 'Ringkas', hint: 'Ikon saja' }
           ].map((option) => (
             <FieldLabel key={option.value} htmlFor={`sidebar-${option.value}`}>
               <Field orientation='horizontal'>

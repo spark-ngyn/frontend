@@ -1,14 +1,6 @@
-// Derived numbers for the "Jaringan & beban penyulang" screen. Pure functions over the dummy
-// grid data, so the swap to a real backend only changes where FEEDERS comes from.
-import {
-  FEEDERS,
-  SAFE_LOAD_PCT,
-  feedersIn,
-  feederHeadroomMw,
-  feederStatus,
-  hourlyLoad
-} from '../data/network';
+// Derived numbers for the "Jaringan & beban penyulang" screen.
 import { formatNumber } from '../lib/format';
+import { SAFE_LOAD_PCT, feederHeadroomMw, feederStatus } from '../lib/grid';
 import type { Feeder, GridStatus, ScoredCandidate } from '../types';
 
 /** One fast-charging SPKLU (≈4 × 50 kW DC + AC) counted as 0.25 MW of headroom. */
@@ -45,9 +37,8 @@ export const STATUS_META: Record<
   }
 };
 
-/** One UP3 area's feeders, fullest first. */
-export const feedersByLoad = (region: string) =>
-  feedersIn(region).toSorted((a, b) => b.loadPct - a.loadPct);
+/** Fullest first. */
+export const byLoad = (feeders: Feeder[]) => feeders.toSorted((a, b) => b.loadPct - a.loadPct);
 
 export function stationsThatFit(f: Feeder) {
   return Math.floor(feederHeadroomMw(f) / FAST_STATION_MW + 1e-9);
@@ -103,9 +94,8 @@ export function dailyLoad(f: Feeder, ranked: ScoredCandidate[]): DailyLoad {
   const stationMw = station
     ? station.plan.dc * DC_MW + station.plan.ac * AC_MW
     : FALLBACK_STATION_MW;
-  const base = hourlyLoad(f);
   const extra = stationLoad(stationMw);
-  const hours = base.map((load, hour) => ({
+  const hours = f.hourlyLoadMw.map((load, hour) => ({
     hour,
     load,
     added: extra[hour],
@@ -137,12 +127,13 @@ export function hourRange(hours: number[]) {
 
 const TRAFO_KVA = [400, 630, 1000, 1600];
 
-export function suggestion(f: Feeder, d: DailyLoad, name: string): string {
+/** @param feeders all feeders, to find one from the same substation with room left. */
+export function suggestion(feeders: Feeder[], f: Feeder, d: DailyLoad, name: string): string {
   const status = feederStatus(f.loadPct);
   if (status === 'critical') {
-    const sibling = FEEDERS.filter(
-      (o) => o.region === f.region && o.substation === f.substation && o.id !== f.id
-    ).toSorted((a, b) => feederHeadroomMw(b) - feederHeadroomMw(a))[0];
+    const [sibling] = feeders
+      .filter((o) => o.region === f.region && o.substation === f.substation && o.id !== f.id)
+      .toSorted((a, b) => feederHeadroomMw(b) - feederHeadroomMw(a));
     return sibling
       ? `Saran: penyulang ini sudah penuh. Pindahkan sebagian beban ke penyulang ${sibling.name} (sisa ${formatNumber(feederHeadroomMw(sibling), 1)} MW) atau tambah penyulang baru sebelum membangun.`
       : 'Saran: penyulang ini sudah penuh. Tambah penyulang baru sebelum membangun SPKLU.';
@@ -177,7 +168,7 @@ export function buildCsv(feeders: Feeder[]) {
     f.capacityMw.toFixed(2),
     feederHeadroomMw(f).toFixed(2),
     STATUS_META[feederStatus(f.loadPct)].label,
-    ...hourlyLoad(f).map((v) => v.toFixed(2))
+    ...f.hourlyLoadMw.map((v) => v.toFixed(2))
   ]);
   return [head, ...rows].map((r) => r.map(quote).join(',')).join('\n');
 }

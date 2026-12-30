@@ -10,9 +10,10 @@ import { AnimatedNumber } from '../components/animated-number';
 import { GridBadge, RecBadge } from '../components/badges';
 import { Meter } from '../components/meter';
 import { Overline } from '../components/panel';
-import { getCandidate } from '../data/candidates';
-import { feederStatus } from '../data/network';
+import { getCandidate } from '../lib/dataset';
 import { formatNumber } from '../lib/format';
+import { feederStatus } from '../lib/grid';
+import { useSpark } from '../store';
 import type { GridStatus, Recommendation } from '../types';
 import {
   CASE_LABEL,
@@ -273,7 +274,8 @@ function formatYearsShort(v: number) {
 function PaybackBlock() {
   const { result, paybackCase, setPaybackCase } = useSimulasi();
   const pick = result.payback[paybackCase];
-  const date = paybackDate(pick.years);
+  const { data } = useSpark();
+  const date = paybackDate(pick.years, data.asOf);
   const net = pick.netMonthlyMillion;
 
   return (
@@ -439,7 +441,8 @@ function PlanBlock() {
 function Actions() {
   const router = useRouter();
   const { result, pinned, togglePin } = useSimulasi();
-  const candidate = getCandidate(result.nearestCandidateId);
+  const { data } = useSpark();
+  const candidate = getCandidate(data, result.nearestCandidateId);
   const diff = pinned ? result.score - pinned.score : 0;
   return (
     <div className='mt-auto flex flex-col gap-2 pt-1'>

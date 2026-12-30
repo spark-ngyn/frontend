@@ -1,5 +1,5 @@
 // Browser-side fetch wrapper for this app's own route handlers (src/app/api/*).
-// Requests are same-origin, so the auth session cookie goes along automatically.
+// Requests are same-origin, so the session cookies go along automatically.
 const BASE_URL = '/api';
 
 export async function apiClient<T>(endpoint: string, options?: RequestInit): Promise<T> {
@@ -8,18 +8,11 @@ export async function apiClient<T>(endpoint: string, options?: RequestInit): Pro
     headers: { 'Content-Type': 'application/json', ...options?.headers }
   });
 
-  if (!res.ok) {
-    throw new Error(`API error: ${res.status} ${res.statusText}`);
+  if (res.status === 401) {
+    const next = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.assign(`/login?berakhir=1&next=${next}`);
   }
-
-  return res.json() as Promise<T>;
-}
-
-/** Builds a query string from filters, skipping empty values. */
-export function toSearchParams(filters: Record<string, string | number | undefined>) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== '') params.set(key, String(value));
-  }
-  return params.toString();
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message ?? `Permintaan gagal (${res.status}).`);
+  return body as T;
 }

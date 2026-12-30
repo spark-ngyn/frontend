@@ -1,43 +1,39 @@
 # Deployment
 
-The app deploys to Vercel out of the box, or anywhere Docker runs. `next.config.ts` sets `output: 'standalone'`, so production builds are optimized for self-hosting.
+The app needs a running [SPARK backend](../../backend/README.md) that this server can reach. The browser never calls the backend directly, so it can stay on a private network.
 
-## Vercel (Recommended)
+## Environment variables
 
-1. Connect the repository to Vercel
-2. Add environment variables in the dashboard
-3. Deploy
+| Variable | When | Value |
+|---|---|---|
+| `BACKEND_URL` | run time | Backend address, e.g. `http://backend:8888` |
+| `NEXT_PUBLIC_APP_URL` | build time | Public address, for metadata |
+| `BUILD_STANDALONE` | build time | `true` for Docker; the Dockerfiles set it |
 
-For other platforms, see the [Next.js deployment docs](https://nextjs.org/docs/app/getting-started/deploying).
-
-## Environment Variables for Production
-
-Ensure these are set in your deployment platform:
-
-- All `NEXT_PUBLIC_*` variables for client-side access
-
+Serve production over HTTPS: the session cookies are `Secure`, so browsers drop them on plain HTTP (except on localhost).
 
 ## Docker
 
-Two production-ready Dockerfiles are included: `Dockerfile` (Node.js) and `Dockerfile.bun` (Bun). Pass `NEXT_PUBLIC_*` variables as `--build-arg` at build time and runtime secrets via `-e` at run time.
-
-Build the image:
+`Dockerfile` runs on Node.js, `Dockerfile.bun` on Bun.
 
 ```bash
-# Node.js
-docker build \
-  -t spark-frontend .
+docker build -t spark-frontend .
 
-# OR Bun
-docker build -f Dockerfile.bun \
-  -t spark-frontend .
-```
-
-Run the container:
-
-```bash
 docker run -d -p 3000:3000 \
+  -e BACKEND_URL=http://backend:8888 \
   --restart unless-stopped \
   --name spark-frontend \
   spark-frontend
 ```
+
+To set `NEXT_PUBLIC_APP_URL`, put it in the build environment, for example with an `ENV` line in the build stage.
+
+## Without Docker
+
+```bash
+bun install --frozen-lockfile
+bun run build
+BACKEND_URL=http://localhost:8888 bun run start
+```
+
+On Vercel, connect the repository and set the variables in the dashboard. The backend must then have a public HTTPS address.

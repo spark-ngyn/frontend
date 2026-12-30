@@ -238,7 +238,9 @@ function TypeCards() {
                   // On hover the details give way to what the card does
                   <span className='relative block'>
                     <span className='text-text-muted block transition-opacity duration-150 [@media(hover:hover)]:group-hover/card:opacity-0'>
-                      {active ? `Sedang di peta · ${machines}` : `${machines} · ±${land} m²`}
+                      {active
+                        ? `Sedang di peta · ${scenario.dc + scenario.ac} mesin`
+                        : `${machines} · ±${land} m²`}
                     </span>
                     <span className='text-brand-blue-600 absolute inset-0 flex items-center gap-1 font-medium opacity-0 transition-opacity duration-150 [@media(hover:hover)]:group-hover/card:opacity-100'>
                       Seret ke peta
@@ -430,7 +432,7 @@ function StepButton({
 
 function Assumptions() {
   const { scenario, result } = useSimulasi();
-  const { dataDate } = useSpark();
+  const { data } = useSpark();
   const rows: [string, React.ReactNode][] = [
     [
       scenario.investOverride === null ? 'Investasi' : 'Investasi (manual)',
@@ -447,7 +449,7 @@ function Assumptions() {
         Rp <AnimatedNumber value={result.opexMillion} /> jt/thn
       </span>
     ],
-    ['Data', dataDate]
+    ['Data', data.dataDate]
   ];
   return (
     <div className='flex flex-col gap-4'>

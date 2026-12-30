@@ -1,36 +1,45 @@
 'use client';
 
-// Client state shared across SPARK screens: scoring weights, region scope and the
-// "Perbarui data" refresh. Dummy data only; swap for React Query once the Go backend exists.
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+// State shared across SPARK screens: the dataset, the user's scoring weights and the UP3 area
+// in view.
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { toast } from 'sonner';
-import { CANDIDATES } from './data/candidates';
-import { REGION_TREE } from './data/network';
-import { PILOT_REGION_ID, getRegion, regionByUnit, type Region } from './data/regions';
+import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
+import { spkluMutations, spkluQueries } from './api/queries';
+import { buildSparkData, type SparkData } from './lib/dataset';
 import { DEFAULT_WEIGHTS, rankCandidates, weightsEqual } from './lib/scoring';
-import type { InvestKey, MarketKey, ScoredCandidate, Weights } from './types';
+import type { InvestKey, MarketKey, Region, ScoredCandidate, Weights } from './types';
 
-export interface RegionScope {
-  /** 0 = province, 1 = city, 2 = UP3 */
-  level: 0 | 1 | 2;
-  city: string;
-  unit: string;
-}
+/** Wait for a slider to rest before saving. */
+const SAVE_WEIGHTS_MS = 600;
+
+/** How much of "Pulau Jawa › provinsi › UP3" is highlighted in the header. */
+export type RegionLevel = 'java' | 'province' | 'unit';
 
 interface SparkState {
+  data: SparkData;
   weights: Weights;
   setMarketWeight: (key: MarketKey, value: number) => void;
   setInvestWeight: (key: InvestKey, value: number) => void;
   resetWeights: () => void;
   isDefaultWeights: boolean;
+  /** Candidates of the current area, best first. */
   ranked: ScoredCandidate[];
-  region: RegionScope;
-  setRegion: (region: RegionScope) => void;
-  /** UP3 area the detail screens show: the chosen UP3, or the last one with data. */
+  /** UP3 area the detail screens show. */
   area: Region;
-  /** Jump to a UP3 area by id (e.g. opening a candidate from another area). */
-  openArea: (id: string) => void;
-  dataDate: string;
+  level: RegionLevel;
+  setLevel: (level: RegionLevel) => void;
+  /** Switch to a UP3 area by id. */
+  openArea: (id: string, level?: RegionLevel) => void;
   refreshing: boolean;
   refreshData: () => Promise<void>;
 }
@@ -38,90 +47,98 @@ interface SparkState {
 const SparkContext = createContext<SparkState | null>(null);
 
 export function SparkProvider({ children }: { children: React.ReactNode }) {
-  const [weights, setWeights] = useState<Weights>(DEFAULT_WEIGHTS);
-  const [region, setRegionState] = useState<RegionScope>({
-    level: 2,
-    city: REGION_TREE.cities[0].name,
-    unit: REGION_TREE.cities[0].units[0]
-  });
-  const [areaId, setAreaId] = useState(PILOT_REGION_ID);
-  const area = getRegion(areaId);
+  const dataset = useSuspenseQuery(spkluQueries.dataset());
+  const data = useMemo(() => buildSparkData(dataset.data), [dataset.data]);
 
-  const setRegion = useCallback((next: RegionScope) => {
-    setRegionState(next);
-    const found = regionByUnit(next.unit);
-    if (found) setAreaId(found.id);
+  const { weights, setMarketWeight, setInvestWeight, resetWeights } = useWeights();
+
+  const [areaId, setAreaId] = useState(data.regions[0].id);
+  const [level, setLevel] = useState<RegionLevel>('unit');
+  const area = data.regions.find((r) => r.id === areaId) ?? data.regions[0];
+  const openArea = useCallback((id: string, next: RegionLevel = 'unit') => {
+    setAreaId(id);
+    setLevel(next);
   }, []);
 
-  const openArea = useCallback((id: string) => {
-    const target = getRegion(id);
-    const city = REGION_TREE.cities.find((c) => c.units.includes(target.unit));
-    setRegionState({ level: 2, city: city?.name ?? REGION_TREE.cities[0].name, unit: target.unit });
-    setAreaId(target.id);
-  }, []);
-  const [dataDate, setDataDate] = useState('30 Nov 2026');
-  const [refreshing, setRefreshing] = useState(false);
-
-  const setMarketWeight = useCallback((key: MarketKey, value: number) => {
-    setWeights((w) => ({ ...w, market: { ...w.market, [key]: value } }));
-  }, []);
-
-  const setInvestWeight = useCallback((key: InvestKey, value: number) => {
-    setWeights((w) => ({ ...w, invest: { ...w.invest, [key]: value } }));
-  }, []);
-
-  const resetWeights = useCallback(() => setWeights(DEFAULT_WEIGHTS), []);
-
+  const { refetch, isFetching: refreshing } = dataset;
   const refreshData = useCallback(async () => {
-    setRefreshing(true);
-    await new Promise((r) => setTimeout(r, 1400));
-    setDataDate('12 Des 2026');
-    setRefreshing(false);
-    toast.success('Data diperbarui', { description: 'Sumber: SIMSPKLU, Samsat, beban penyulang.' });
-  }, []);
+    const result = await refetch();
+    if (result.isError) toast.error('Data gagal diperbarui', { description: 'Coba lagi nanti.' });
+    else toast.success('Data sudah yang terbaru');
+  }, [refetch]);
 
   const ranked = useMemo(
     () =>
       rankCandidates(
-        CANDIDATES.filter((c) => c.region === areaId),
+        data.candidates.filter((c) => c.region === area.id),
         weights
       ),
-    [areaId, weights]
+    [data, area.id, weights]
   );
 
   const value = useMemo<SparkState>(
     () => ({
+      data,
       weights,
       setMarketWeight,
       setInvestWeight,
       resetWeights,
       isDefaultWeights: weightsEqual(weights, DEFAULT_WEIGHTS),
       ranked,
-      region,
-      setRegion,
       area,
+      level,
+      setLevel,
       openArea,
-      dataDate,
       refreshing,
       refreshData
     }),
     [
+      data,
       weights,
       setMarketWeight,
       setInvestWeight,
       resetWeights,
       ranked,
-      region,
-      setRegion,
       area,
+      level,
       openArea,
-      dataDate,
       refreshing,
       refreshData
     ]
   );
 
   return <SparkContext.Provider value={value}>{children}</SparkContext.Provider>;
+}
+
+/** Scoring weights: change instantly on screen, saved to the user's account once they rest. */
+function useWeights() {
+  const { data: saved } = useSuspenseQuery(spkluQueries.weights());
+  const [weights, setWeights] = useState<Weights>(() => saved ?? DEFAULT_WEIGHTS);
+  const { mutate } = useMutation({
+    ...spkluMutations.saveWeights(),
+    onError: () =>
+      toast.error('Bobot belum tersimpan', {
+        description: 'Peringkat tetap memakai bobot ini sampai halaman ditutup.'
+      })
+  });
+  const save = useDebouncedCallback(mutate, SAVE_WEIGHTS_MS);
+
+  const lastSaved = useRef(weights);
+  useEffect(() => {
+    if (lastSaved.current === weights) return;
+    lastSaved.current = weights;
+    save(weights);
+  }, [weights, save]);
+
+  const setMarketWeight = useCallback((key: MarketKey, value: number) => {
+    setWeights((w) => ({ ...w, market: { ...w.market, [key]: value } }));
+  }, []);
+  const setInvestWeight = useCallback((key: InvestKey, value: number) => {
+    setWeights((w) => ({ ...w, invest: { ...w.invest, [key]: value } }));
+  }, []);
+  const resetWeights = useCallback(() => setWeights(DEFAULT_WEIGHTS), []);
+
+  return { weights, setMarketWeight, setInvestWeight, resetWeights };
 }
 
 export function useSpark() {

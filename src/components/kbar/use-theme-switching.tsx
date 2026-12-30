@@ -20,28 +20,28 @@ const useThemeSwitching = () => {
   const themeActions = [
     {
       id: 'cycleTheme',
-      name: 'Switch Theme',
+      name: 'Ganti tema warna',
       shortcut: ['t', 't'],
-      section: 'Theme',
+      section: 'Tampilan',
       perform: cycleTheme
     },
     {
       id: 'toggleDarkLight',
-      name: 'Toggle Dark/Light Mode',
+      name: 'Ganti mode gelap/terang',
       shortcut: ['d', 'd'],
-      section: 'Theme',
+      section: 'Tampilan',
       perform: toggleDarkLight
     },
     {
       id: 'setLightTheme',
-      name: 'Set Light Theme',
-      section: 'Theme',
+      name: 'Pakai mode terang',
+      section: 'Tampilan',
       perform: () => setTheme('light')
     },
     {
       id: 'setDarkTheme',
-      name: 'Set Dark Theme',
-      section: 'Theme',
+      name: 'Pakai mode gelap',
+      section: 'Tampilan',
       perform: () => setTheme('dark')
     }
   ];

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { AnimatedNumber } from '../../components/animated-number';
 import { Overline } from '../../components/panel';
 import { formatNumber, formatRupiahBillion } from '../../lib/format';
+import { useSpark } from '../../store';
 import type { Recommendation, ScoredCandidate } from '../../types';
 import { REC_TEXT } from '../lib';
 import { moderateRevenueMillion, planFacts, scenarios, verdict } from './model';
@@ -74,8 +75,9 @@ function ScoreRing({ score, rec }: { score: number; rec: Recommendation }) {
 }
 
 export function SummaryCard({ candidate }: { candidate: ScoredCandidate }) {
+  const { data } = useSpark();
   const plan = planFacts(candidate);
-  const moderate = scenarios(candidate).find((s) => s.key === 'moderat')!;
+  const moderate = scenarios(candidate, data.tariffRp).find((s) => s.key === 'moderat')!;
   const { title, reasons } = verdict(candidate);
   const machines = [
     plan.dc ? `${plan.dc} cepat (DC)` : null,

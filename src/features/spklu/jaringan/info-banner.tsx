@@ -46,7 +46,7 @@ export function InfoBanner({ open, onOpenChange }: InfoBannerProps) {
               <p className='text-text-primary mt-0.5 text-xs leading-4'>
                 Penyulang adalah jalur kabel listrik dari gardu induk ke kawasan, mirip pipa air.
                 Bar menunjukkan seberapa penuh pipanya. Di atas 80% kami anggap penuh, jadi SPKLU
-                baru perlu jaringan tambahan.
+                baru perlu jaringan tambahan. Angka beban masih perkiraan, bukan hasil ukur meter.
               </p>
             </div>
             <Button

@@ -5,31 +5,23 @@
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { motion, useReducedMotion } from 'motion/react';
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { REC_META } from '../components/badges';
 import { BASEMAP, MapMarker } from '../components/map-canvas';
 import { PinCandidate, PinExisting, UTILIZATION_LABEL } from '../components/pins';
-import { EXISTING_STATIONS, FEEDERS, SUBSTATIONS, feederStatus } from '../data/network';
+import { HEX_R, type Hex } from '../lib/demand-grid';
 import { formatNumber } from '../lib/format';
+import { feederStatus } from '../lib/grid';
+import { useSpark } from '../store';
 import type {
   ExistingStation,
   GridStatus,
   MapPoint,
+  Poi,
   Recommendation,
   ScoredCandidate
 } from '../types';
-import {
-  DEMAND_LABEL,
-  HEXES,
-  HEX_R,
-  POIS,
-  POI_KIND_LABEL,
-  REACH_RINGS,
-  UNSERVED,
-  hexesIn,
-  type Hex,
-  type PoiKind
-} from './data';
+import { DEMAND_LABEL, POI_KIND_LABEL, REACH_RINGS } from './data';
 
 const FADE = 'transition-opacity duration-200 ease-(--ease-out)';
 
@@ -65,11 +57,11 @@ const LEVEL_OPACITY = [0, 0.28, 0.5, 0.66, 0.78, 0.86];
  * hover is a geometric hit-test on the map (hexAt), so drags pass straight through.
  */
 const HexGroup = memo(function HexGroup({
-  region,
+  hexes,
   prev,
   shown
 }: {
-  region: string;
+  hexes: Hex[];
   prev: boolean;
   shown: boolean;
 }) {
@@ -78,7 +70,7 @@ const HexGroup = memo(function HexGroup({
       className='transition-opacity duration-300 ease-(--ease-out)'
       style={{ opacity: shown ? 1 : 0 }}
     >
-      {hexesIn(region).map((h) => (
+      {hexes.map((h) => (
         <polygon
           key={h.id}
           points={h.points}
@@ -165,6 +157,8 @@ export function SvgLayers({
   selectedHex,
   reachCenter
 }: SvgLayersProps) {
+  const { data } = useSpark();
+  const hexes = useMemo(() => data.grid.hexes.filter((h) => h.region === region), [data, region]);
   return (
     <svg
       aria-hidden
@@ -175,15 +169,15 @@ export function SvgLayers({
     >
       {/* Demand: this month and last month cross-fade */}
       <g className={FADE} style={{ opacity: layers.demand ? 1 : 0 }}>
-        <HexGroup region={region} prev={false} shown={!compare} />
-        <HexGroup region={region} prev shown={compare} />
+        <HexGroup hexes={hexes} prev={false} shown={!compare} />
+        <HexGroup hexes={hexes} prev shown={compare} />
         {selectedHex && layers.demand && <SelectedHex hex={selectedHex} compare={compare} />}
         {hovered && layers.demand && <HoveredHex hex={hovered} compare={compare} />}
       </g>
 
       {/* Belum terlayani */}
       <g className={FADE} style={{ opacity: layers.unserved ? 1 : 0 }}>
-        {UNSERVED.map((u) => (
+        {data.unserved.map((u) => (
           <path
             key={u.region}
             d={u.path}
@@ -238,7 +232,7 @@ export function SvgLayers({
 
       {/* Jalur penyulang */}
       <g className={FADE} style={{ opacity: layers.feeders ? 1 : 0 }}>
-        {FEEDERS.map((f) => {
+        {data.feeders.map((f) => {
           const points = f.path.map((p) => `${p.x},${p.y}`).join(' ');
           return (
             <g key={f.id}>
@@ -272,9 +266,10 @@ export function SvgLayers({
 // HTML marker layers
 
 export function UnservedLabel({ on }: { on: boolean }) {
+  const { data } = useSpark();
   return (
     <MarkerLayer on={on}>
-      {UNSERVED.map((u) => (
+      {data.unserved.map((u) => (
         <MapMarker key={u.region} at={u.labelAt} interactive={false}>
           <span className='bg-brand-teal-600 block rounded-md px-2 py-1 text-xs leading-4 font-semibold whitespace-nowrap text-white shadow-sm'>
             Belum terlayani · &gt;10 menit ke SPKLU
@@ -292,10 +287,11 @@ const STATUS_DOT: Record<GridStatus, string> = {
 };
 
 export function FeederLabels({ on }: { on: boolean }) {
+  const { data } = useSpark();
   return (
     <MarkerLayer on={on}>
       {/* Label floats just above the far end of the run, clear of a pin sitting there */}
-      {FEEDERS.map((f) => (
+      {data.feeders.map((f) => (
         <MapMarker key={f.id} at={f.labelAt} anchor='bottom' interactive={false}>
           <span className='bg-card/95 mb-4 text-text-primary border-border-default flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-[14px] font-semibold whitespace-nowrap shadow-sm'>
             <span
@@ -306,7 +302,7 @@ export function FeederLabels({ on }: { on: boolean }) {
           </span>
         </MapMarker>
       ))}
-      {SUBSTATIONS.map((s) => (
+      {data.substations.map((s) => (
         <MapMarker key={s.id} at={s.position}>
           <span
             title={s.name}
@@ -320,17 +316,19 @@ export function FeederLabels({ on }: { on: boolean }) {
   );
 }
 
-const POI_ICON: Record<PoiKind, React.ComponentType<{ className?: string }>> = {
+const POI_ICON: Record<Poi['kind'], React.ComponentType<{ className?: string }>> = {
   mal: Icons.store,
   kampus: Icons.community,
   kantor: Icons.building,
-  hotel: Icons.building
+  hotel: Icons.building,
+  publik: Icons.mapPin
 };
 
 export function PoiLayer({ on }: { on: boolean }) {
+  const { data } = useSpark();
   return (
     <MarkerLayer on={on}>
-      {POIS.map((poi) => {
+      {data.pois.map((poi) => {
         const Icon = POI_ICON[poi.kind];
         return (
           <MapMarker key={poi.id} at={poi.position}>
@@ -381,10 +379,11 @@ interface StationPinsProps {
 }
 
 export function StationPins({ on, selectedId, onSelect }: StationPinsProps) {
+  const { data } = useSpark();
   const reduce = useReducedMotion();
   return (
     <MarkerLayer on={on}>
-      {EXISTING_STATIONS.map((s, i) => (
+      {data.stations.map((s, i) => (
         <MapMarker key={s.id} at={s.position} style={{ zIndex: selectedId === s.id ? 2 : 1 }}>
           <motion.button
             type='button'
@@ -482,11 +481,11 @@ export function CandidatePins({
  * neighbouring hexagons; only appearing and leaving fade. The pointer passes through it.
  */
 export function HexTooltip({ hex, compare }: { hex: Hex | null; compare: boolean }) {
-  // Always mounted (hidden until the first hover) and keeps the last hexagon, so the chip
-  // can fade in and out in place
-  const [last, setLast] = useState<Hex>(hex ?? HEXES[0]);
+  // Keeps the last hexagon after the pointer leaves, so the chip can fade out in place
+  const [last, setLast] = useState(hex);
   if (hex && hex !== last) setLast(hex);
   const shown = hex ?? last;
+  if (!shown) return null;
   const ev = compare ? shown.prevEv : shown.ev;
   const growth = shown.ev - shown.prevEv;
   return (

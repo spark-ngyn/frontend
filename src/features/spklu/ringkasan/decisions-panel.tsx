@@ -1,8 +1,14 @@
+'use client';
+
 import Link from 'next/link';
+import { useMemo } from 'react';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { REC_META } from '../components/badges';
 import { Panel } from '../components/panel';
+import { rankCandidates } from '../lib/scoring';
+import { countByRec } from '../peringkat/lib';
+import { useSpark } from '../store';
 import { DECISIONS } from './data';
 
 const REC_TEXT = {
@@ -12,17 +18,24 @@ const REC_TEXT = {
   explore: 'text-rec-explore-text'
 } as const;
 
-/** 2×2 tiles; each opens the ranking filtered to that recommendation. */
+/** Every area's candidates by recommendation, with the user's own weights. 2×2 tiles; each opens the ranking filtered to that recommendation. */
 export function DecisionsPanel() {
-  const total = DECISIONS.reduce((sum, d) => sum + d.count, 0);
+  const { data, weights } = useSpark();
+  const counts = useMemo(
+    () => countByRec(rankCandidates(data.candidates, weights)),
+    [data.candidates, weights]
+  );
   return (
-    <Panel title='Keputusan bulan ini' description={`Hasil penilaian ${total} lokasi & SPKLU`}>
+    <Panel
+      title='Keputusan bulan ini'
+      description={`Hasil penilaian ${data.candidates.length} lokasi & SPKLU di ${data.regions.length} UP3`}
+    >
       <div className='grid grid-cols-2 gap-2.5'>
         {DECISIONS.map((d) => (
           <Link
             key={d.rec}
             href={`/dashboard/peringkat?rek=${d.rec}`}
-            aria-label={`${REC_META[d.rec].label}: ${d.count} ${d.unit}. Lihat di peringkat`}
+            aria-label={`${REC_META[d.rec].label}: ${counts[d.rec]} ${d.unit}. Lihat di peringkat`}
             className='group/tile bg-bg-subtle hover:bg-brand-blue-50 focus-visible:ring-ring/50 relative flex flex-col gap-1 rounded-xl p-3.5 outline-none transition-colors duration-150 focus-visible:ring-3'
           >
             <span className={cn('text-xs leading-4 font-semibold', REC_TEXT[d.rec])}>
@@ -30,7 +43,7 @@ export function DecisionsPanel() {
             </span>
             <span className='flex items-end gap-1 whitespace-nowrap'>
               <span className='text-text-primary text-[30px] leading-9 font-bold tracking-[-0.02em] tabular-nums'>
-                {d.count}
+                {counts[d.rec]}
               </span>
               <span className='text-text-secondary text-sm leading-5'>{d.unit}</span>
             </span>

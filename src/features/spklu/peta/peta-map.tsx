@@ -14,6 +14,25 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapCanvas, type MapHandle, type MapViewport } from '../components/map-canvas';
 import type { MapGuide } from '../components/map-guide';
+import { PinExisting } from '../components/pins';
+import { hexAt } from '../lib/demand-grid';
+import { at, kmToPx, zoomToScale } from '../lib/geo';
+import { regionView, shortUnit, type Bounds } from '../lib/region';
+import { useSpark } from '../store';
+import type { MapPoint, Region, ScoredCandidate } from '../types';
+import { LayerChip } from './layer-panel';
+import {
+  CandidatePins,
+  FeederLabels,
+  HexTooltip,
+  PoiLayer,
+  SelectedRing,
+  StationPins,
+  SvgLayers,
+  UnservedLabel
+} from './map-layers';
+import { usePeta } from './peta-context';
+import { SelectionCard, type Selection } from './selection-card';
 
 const GUIDE = {
   id: 'peta-potensi',
@@ -30,25 +49,6 @@ const GUIDE = {
     { icon: 'zoomOut', text: 'Perkecil peta untuk melihat SPKLU di seluruh Jawa.' }
   ]
 } satisfies MapGuide;
-import { PinExisting } from '../components/pins';
-import { at, kmToPx, zoomToScale } from '../lib/geo';
-import type { MapPoint, ScoredCandidate } from '../types';
-import { getRegion, regionView, shortUnit } from '../data/regions';
-import { useSpark } from '../store';
-import { HEXES, hexAt, type Bounds } from './data';
-import { LayerChip } from './layer-panel';
-import {
-  CandidatePins,
-  FeederLabels,
-  HexTooltip,
-  PoiLayer,
-  SelectedRing,
-  StationPins,
-  SvgLayers,
-  UnservedLabel
-} from './map-layers';
-import { usePeta } from './peta-context';
-import { SelectionCard, type Selection } from './selection-card';
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -73,7 +73,7 @@ export function PetaMap({
   className
 }: PetaMapProps) {
   const { layers, recFilter, compare, panelOpen } = usePeta();
-  const { area } = useSpark();
+  const { area, data } = useSpark();
   const reduce = useReducedMotion();
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const hoveredRef = useRef<number | null>(null);
@@ -83,25 +83,25 @@ export function PetaMap({
   // interrupt it. Re-render only when the hexagon under the pointer changes.
   const handleHover = useCallback(
     (point: MapPoint | null) => {
-      const hex = layers.demand && point ? hexAt(point) : null;
+      const hex = layers.demand && point ? hexAt(data.grid, point) : null;
       const id = hex && hex.region === area.id ? hex.id : null;
       if (id === hoveredRef.current) return;
       hoveredRef.current = id;
       setHoveredId(id);
     },
-    [layers.demand, area.id]
+    [layers.demand, data, area.id]
   );
-  const hovered = layers.demand && hoveredId !== null ? HEXES[hoveredId] : null;
+  const hovered = layers.demand && hoveredId !== null ? data.grid.hexes[hoveredId] : null;
   const selectedHex = selection?.kind === 'hex' ? selection.hex : null;
 
   // A click (not a drag) on the map: open the hexagon's summary, or close the card
   const handleMapClick = useCallback(
     (point: MapPoint) => {
-      const found = layers.demand ? hexAt(point) : null;
+      const found = layers.demand ? hexAt(data.grid, point) : null;
       const hex = found && found.region === area.id ? found : null;
       onSelect(hex && hex.id !== selectedHex?.id ? { kind: 'hex', hex } : null);
     },
-    [layers.demand, onSelect, selectedHex?.id, area.id]
+    [layers.demand, data, onSelect, selectedHex?.id, area.id]
   );
 
   // Visible bounds: MapCanvas reports every frame the view moves; report upward once the
@@ -152,7 +152,7 @@ export function PetaMap({
             </motion.div>
           )}
         </AnimatePresence>
-        <ScopeButton mapRef={mapRef} zoom={zoom} region={area.id} />
+        <ScopeButton mapRef={mapRef} zoom={zoom} area={area} />
       </div>
 
       <AnimatePresence>
@@ -168,7 +168,7 @@ export function PetaMap({
           >
             <span className='bg-text-primary text-card flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs leading-4 font-semibold whitespace-nowrap shadow-md'>
               <Icons.calendar className='size-3.5' />
-              Data bulan lalu · 31 Okt 2026
+              Data bulan lalu · {data.prevDataDate}
             </span>
           </motion.div>
         )}
@@ -341,13 +341,12 @@ const JAVA_VIEW = { center: at(-7.35, 110.45), zoom: zoomToScale(5.6) };
 function ScopeButton({
   mapRef,
   zoom,
-  region
+  area
 }: {
   mapRef: React.RefObject<MapHandle | null>;
   zoom: MotionValue<number>;
-  region: string;
+  area: Region;
 }) {
-  const area = getRegion(region);
   const [wide, setWide] = useState(() => zoom.get() < WIDE_SCALE);
   useMotionValueEvent(zoom, 'change', (k) => setWide(k < WIDE_SCALE));
   const target = wide ? regionView(area) : JAVA_VIEW;

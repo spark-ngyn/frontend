@@ -6,8 +6,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { GRID_META } from '../components/badges';
 import { Meter } from '../components/meter';
 import { Panel } from '../components/panel';
-import { SAFE_LOAD_PCT, feederStatus } from '../data/network';
 import { formatPercent } from '../lib/format';
+import { SAFE_LOAD_PCT, feederStatus } from '../lib/grid';
 import type { Feeder } from '../types';
 import { STATUS_META, feederNote } from './lib';
 

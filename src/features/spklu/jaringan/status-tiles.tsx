@@ -2,7 +2,7 @@
 
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
-import { feederStatus } from '../data/network';
+import { feederStatus } from '../lib/grid';
 import type { Feeder, GridStatus } from '../types';
 import { STATUS_META } from './lib';
 

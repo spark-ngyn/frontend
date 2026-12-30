@@ -1,13 +1,11 @@
-// Digital-twin model for the location simulator. Pure functions over the dummy network data:
+// Digital-twin model for the location simulator. Pure functions over the dataset:
 // position + machine mix + assumptions in, indicators / feeder load / payback out.
-// Constants are calibrated so the default scenario (Jl. Menganti, Lidah Wetan, 4 DC + 1 AC)
-// lands on the Figma numbers: score 78, Penyulang Lidah 42% → 51%, moderat 3,6 tahun.
-import { CANDIDATES } from '../data/candidates';
-import { EXISTING_STATIONS, FEEDERS, SAFE_LOAD_PCT, feederStatus } from '../data/network';
-import { carsPerUnit, getProvince } from '../data/java';
-import { REGION_DATA } from '../data/region-data';
-import { PILOT_REGION_ID, getRegion, regionAt, regionFrame } from '../data/regions';
-import { at, distanceKm } from '../lib/geo';
+// Every figure is an estimate for comparing sites, not a metered or tendered number.
+import { carsPerUnit, getCandidate, type SparkData } from '../lib/dataset';
+import { nearestLocality } from '../lib/demand-grid';
+import { at, distanceKm, nearestOnPolyline } from '../lib/geo';
+import { SAFE_LOAD_PCT, feederStatus } from '../lib/grid';
+import { regionAt, regionFrame, type Bounds } from '../lib/region';
 import { recommend } from '../lib/scoring';
 import type {
   ExistingStation,
@@ -17,6 +15,7 @@ import type {
   MapPoint,
   MarketIndicators,
   Recommendation,
+  Region,
   Weights
 } from '../types';
 
@@ -55,24 +54,13 @@ export const STATION_TYPE_KEYS = Object.keys(STATION_TYPES) as StationType[];
 /** Where a station may stand: the UP3 area's box, minus a thin margin. */
 const EDGE = 30;
 
-export interface PlaceBounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
+export function placeBounds(region: Region): Bounds {
+  const f = regionFrame(region);
+  return { x0: f.x0 + EDGE, x1: f.x1 - EDGE, y0: f.y0 + EDGE, y1: f.y1 - EDGE };
 }
 
-export function placeBounds(region: string): PlaceBounds {
-  const f = regionFrame(getRegion(region));
-  return { minX: f.x0 + EDGE, maxX: f.x1 - EDGE, minY: f.y0 + EDGE, maxY: f.y1 - EDGE };
-}
-
-/**
- * Default "skenario awal" per area: SPKLU Center, 4 DC + 1 AC, on the area's opening spot
- * (pilot: Jl. Menganti, Lidah Wetan).
- */
-export function defaultScenario(region: string): Scenario {
-  const { defaultSite } = getRegion(region);
+/** Default "skenario awal" per area: SPKLU Center, 4 DC + 1 AC, on the area's opening spot. */
+export function defaultScenario({ defaultSite }: Region): Scenario {
   return {
     placed: true,
     type: 'center',
@@ -84,15 +72,16 @@ export function defaultScenario(region: string): Scenario {
   };
 }
 
-export function scenarioFromCandidate(id: string): Scenario | null {
-  const c = CANDIDATES.find((x) => x.id === id);
-  if (!c) return null;
+export function scenarioFromCandidate(data: SparkData, id: string): Scenario | null {
+  const c = getCandidate(data, id);
+  const region = data.regions.find((r) => r.id === c?.region);
+  if (!c || !region) return null;
   const dc = Math.min(LIMITS.dc.max, c.plan.dc);
   const ac = Math.min(LIMITS.ac.max, c.plan.ac);
   return {
     placed: true,
     type: dc + ac >= 5 ? 'center' : dc >= ac ? 'standar' : 'ac',
-    position: clampToBounds(c.position, placeBounds(c.region)),
+    position: clampToBounds(c.position, placeBounds(region)),
     dc,
     ac,
     marginRp: 1000,
@@ -102,122 +91,21 @@ export function scenarioFromCandidate(id: string): Scenario | null {
 
 // ---------- geometry ----------
 
-export function nearestOnPolyline(p: MapPoint, path: MapPoint[]) {
-  let best = { km: Infinity, point: path[0], dir: 0 };
-  for (let i = 0; i < path.length - 1; i++) {
-    const a = path[i];
-    const b = path[i + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy || 1;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-    const point = { x: a.x + t * dx, y: a.y + t * dy };
-    const km = distanceKm(p, point);
-    if (km < best.km) best = { km, point, dir: Math.atan2(dy, dx) };
-  }
-  return best;
-}
-
-export function clampToBounds(p: MapPoint, b: PlaceBounds): MapPoint {
+export function clampToBounds(p: MapPoint, b: Bounds): MapPoint {
   return {
-    x: Math.min(b.maxX, Math.max(b.minX, p.x)),
-    y: Math.min(b.maxY, Math.max(b.minY, p.y))
+    x: Math.min(b.x1, Math.max(b.x0, p.x)),
+    y: Math.min(b.y1, Math.max(b.y0, p.y))
   };
 }
-
-export interface Road {
-  name: string;
-  /** Typical driving speed along the road. */
-  kmh: number;
-  path: MapPoint[];
-  /** Toll roads: only enter or leave at these gates. */
-  gates?: MapPoint[];
-}
-
-// Main roads as a few real points each. Not drawn (the basemap shows them); used for
-// "distance to main road", place labels and drive-time isochrones.
-const PILOT_ROADS: Road[] = [
-  {
-    name: 'Jl. Mayjen Sungkono',
-    kmh: 28,
-    path: [at(-7.2905, 112.714), at(-7.2895, 112.696)]
-  },
-  {
-    name: 'Jl. HR Muhammad',
-    kmh: 28,
-    path: [at(-7.287, 112.7), at(-7.2885, 112.68)]
-  },
-  {
-    name: 'Jl. Raya Lontar',
-    kmh: 26,
-    path: [at(-7.2885, 112.68), at(-7.28906, 112.67561), at(-7.2842, 112.6696)]
-  },
-  {
-    name: 'JLLB',
-    kmh: 34,
-    path: [at(-7.24, 112.63), at(-7.27, 112.63), at(-7.3, 112.63)]
-  },
-  {
-    name: 'Jl. Raya Menganti',
-    kmh: 28,
-    path: [at(-7.3115, 112.69), at(-7.3118, 112.67), at(-7.312, 112.65)]
-  },
-  {
-    name: 'Tol Surabaya–Gresik',
-    kmh: 60,
-    path: [at(-7.24, 112.62), at(-7.245, 112.69)],
-    gates: [at(-7.2405, 112.638), at(-7.245, 112.69)]
-  }
-];
-
-const PILOT_LOCALITIES: { name: string; at: MapPoint }[] = [
-  { name: 'Pakal', at: at(-7.2258, 112.6158) },
-  { name: 'Benowo', at: at(-7.2339, 112.6153) },
-  { name: 'Sambikerep', at: at(-7.2777, 112.6621) },
-  { name: 'Tandes', at: at(-7.2551, 112.674) },
-  { name: 'Asemrowo', at: at(-7.2417, 112.6888) },
-  { name: 'Sukomanunggal', at: at(-7.2685, 112.701) },
-  { name: 'Dukuh Pakis', at: at(-7.293, 112.6951) },
-  { name: 'Darmo Permai', at: at(-7.2843, 112.6927) },
-  { name: 'Kupang Indah', at: at(-7.2789, 112.7055) },
-  { name: 'Wiyung', at: at(-7.311, 112.6895) },
-  { name: 'Babatan', at: at(-7.3021, 112.6811) },
-  { name: 'Lakarsantri', at: at(-7.3053, 112.6468) },
-  { name: 'Lidah Wetan', at: at(-7.302, 112.6685) },
-  { name: 'Lidah Kulon', at: at(-7.2997, 112.6555) },
-  { name: 'Citraland', at: at(-7.2871, 112.6404) },
-  { name: 'Lontar', at: at(-7.2842, 112.6696) }
-];
-
-const latLng = ([lat, lng]: [number, number]) => at(lat, lng);
-
-export const ROADS: Road[] = [
-  ...PILOT_ROADS,
-  ...REGION_DATA.flatMap((r) =>
-    r.roads.map((road) => ({
-      name: road.name,
-      kmh: road.kmh,
-      path: road.path.map(latLng),
-      gates: road.gates?.map(latLng)
-    }))
-  )
-];
-
-const LOCALITIES = [
-  ...PILOT_LOCALITIES,
-  ...REGION_DATA.flatMap((r) => r.areas.map(([name, lat, lng]) => ({ name, at: at(lat, lng) })))
-];
 
 /** Within this distance a site counts as "on" the road (label and full access score). */
 const ON_ROAD_M = 250;
 
-export function placeOf(p: MapPoint) {
-  const locality = LOCALITIES.reduce((a, b) =>
-    distanceKm(p, b.at) < distanceKm(p, a.at) ? b : a
-  ).name;
+export function placeOf(data: SparkData, p: MapPoint) {
+  const locality = nearestLocality(p, data.localities);
   let road = { name: '', km: Infinity };
-  for (const r of ROADS) {
-    if (r.gates) continue; // a toll road gives no direct access
+  for (const r of data.roads) {
+    if (r.gates.length > 0) continue; // a toll road gives no direct access
     const { km } = nearestOnPolyline(p, r.path);
     if (km < road.km) road = { name: r.name, km };
   }
@@ -229,9 +117,9 @@ export function placeOf(p: MapPoint) {
   };
 }
 
-export function nearestFeeder(p: MapPoint) {
+export function nearestFeeder(data: SparkData, p: MapPoint) {
   let best: { feeder: Feeder; km: number; point: MapPoint } | null = null;
-  for (const f of FEEDERS) {
+  for (const f of data.feeders) {
     const r = nearestOnPolyline(p, f.path);
     if (!best || r.km < best.km) best = { feeder: f, km: r.km, point: r.point };
   }
@@ -239,10 +127,10 @@ export function nearestFeeder(p: MapPoint) {
   return { feeder: b.feeder, point: b.point, meters: b.km * 1000 };
 }
 
-export function nearestCandidateId(p: MapPoint) {
-  return CANDIDATES.filter((c) => !c.existing).reduce((a, b) =>
-    distanceKm(p, b.position) < distanceKm(p, a.position) ? b : a
-  ).id;
+export function nearestCandidateId(data: SparkData, p: MapPoint) {
+  return data.candidates
+    .filter((c) => !c.existing)
+    .reduce((a, b) => (distanceKm(p, b.position) < distanceKm(p, a.position) ? b : a)).id;
 }
 
 /** "±350 m" rounded to 50 m (10 m under 100 m). */
@@ -309,19 +197,24 @@ const CAPTURE_KW = 345;
 // match, so the simulated demand stays where it was calibrated.
 const KWH_PER_EV = 12.38;
 
+// The demand model was calibrated on UP3 Surabaya Barat, with this many electric cars in the
+// area and this many per SPKLU unit in Jawa Timur. Change them only when recalibrating.
+const CALIBRATION = { evTotal: 1380, carsPerUnit: 16.2 };
+
 /**
- * Candidate EV counts grow with each area's car total, so the demand model (calibrated on the
- * pilot) gets them back on the pilot's scale, times how busy public chargers are in that
- * province (cars per SPKLU unit, data/java.ts): Jabodetabek chargers serve 3–4× more cars.
+ * Candidate EV counts grow with each area's car total, so bring them back to the calibration
+ * area's scale, times how busy public chargers are in that province (cars per SPKLU unit):
+ * Jabodetabek chargers serve 3–4× more cars.
  */
-function marketDepth(p: MapPoint) {
-  const pilot = getRegion(PILOT_REGION_ID);
-  const area = regionAt(p) ?? pilot;
-  const busy = carsPerUnit(getProvince(area.province)) / carsPerUnit(getProvince(pilot.province));
-  return (pilot.evTotal / area.evTotal) * Math.min(2, Math.sqrt(busy));
+function marketDepth(data: SparkData, p: MapPoint) {
+  const area = regionAt(data.regions, p);
+  const province = data.provinces.find((x) => x.id === area?.province);
+  if (!area || !province) return 1;
+  const busy = carsPerUnit(province) / CALIBRATION.carsPerUnit;
+  return (CALIBRATION.evTotal / area.evTotal) * Math.min(2, Math.sqrt(busy));
 }
 
-/** Distance-weighted candidate EV counts → cars within 10 minutes (calibrated on the pilot). */
+/** Distance-weighted candidate EV counts → cars within 10 minutes (calibrated the same way). */
 const EV_DISPLAY_FACTOR = 1.6;
 const CASE_FACTOR: Record<PaybackCase, number> = { optimis: 1.3, moderat: 1, pesimis: 0.65 };
 /**
@@ -335,8 +228,8 @@ export const CASE_LABEL: Record<PaybackCase, string> = {
   moderat: 'Moderat',
   pesimis: 'Pesimis'
 };
-/** Opening date used to turn payback years into a calendar hint. */
-const OPEN_YEAR = 2027;
+/** Partner readiness of a free spot, 1–5: unknown until someone is approached, so below average. */
+const UNKNOWN_PARTNER = 2.2;
 
 function weighted<K extends string>(values: Record<K, number>, weights: Record<K, number>) {
   const keys = Object.keys(weights) as K[];
@@ -381,26 +274,26 @@ export interface SimResult {
   nearestCandidateId: string;
 }
 
-export function simulate(s: Scenario, weights: Weights): SimResult {
+export function simulate(data: SparkData, s: Scenario, weights: Weights): SimResult {
   const p = s.position;
-  const place = placeOf(p);
-  const near = nearestFeeder(p);
+  const place = placeOf(data, p);
+  const near = nearestFeeder(data, p);
   const kw = installedKw(s.dc, s.ac);
   const machines = s.dc + s.ac;
   const land = landNeed(s.dc, s.ac);
 
   // Demand: EV owners around the site, distance-weighted from the candidate survey
-  const evNearby = CANDIDATES.reduce(
+  const evNearby = data.candidates.reduce(
     (sum, c) => sum + c.evWithin10Min * Math.exp(-((distanceKm(p, c.position) / EV_SIGMA_KM) ** 2)),
     0
   );
-  const evRaw = evNearby * marketDepth(p);
+  const evRaw = evNearby * marketDepth(data, p);
 
   // Competition: overlap with existing SPKLU catchments; busy stations leave demand unmet
   let competition = 0;
   let overlap = { pct: 0, station: null as ExistingStation | null };
   let queueSignal = 0;
-  for (const e of EXISTING_STATIONS) {
+  for (const e of data.stations) {
     const d = distanceKm(p, e.position);
     const frac = d < OVERLAP_REACH_KM ? (1 - d / OVERLAP_REACH_KM) ** 2 : 0;
     competition += frac * (e.utilization === 'padat' ? 0.45 : 1);
@@ -450,7 +343,7 @@ export function simulate(s: Scenario, weights: Weights): SimResult {
       5 - Math.max(0, loadAfter - 45) / 8 - Math.max(0, near.meters - GRID_FREE_M) / 700
     ),
     land: clamp15(4 - (land.m2 - 150) / 260 - (machines === 0 ? 2 : 0)),
-    partner: 2.2
+    partner: UNKNOWN_PARTNER
   };
 
   const marketScore = Math.round(weighted(market, weights.market));
@@ -484,7 +377,7 @@ export function simulate(s: Scenario, weights: Weights): SimResult {
     overlap,
     land,
     place,
-    nearestCandidateId: nearestCandidateId(p)
+    nearestCandidateId: nearestCandidateId(data, p)
   };
 }
 
@@ -501,10 +394,10 @@ export const FEEDER_VERDICT: Record<GridStatus, string> = {
   critical: 'Melebihi batas'
 };
 
-/** "pertengahan 2030" for a payback that ends mid-2030. */
-export function paybackDate(years: number) {
+/** "pertengahan 2030" for a payback that ends mid-2030, when the site opens next year. */
+export function paybackDate(years: number, asOf: Date) {
   if (!Number.isFinite(years) || years >= 99) return null;
-  const t = OPEN_YEAR + years;
+  const t = asOf.getUTCFullYear() + 1 + years;
   const year = Math.floor(t);
   const frac = t - year;
   return `${frac < 0.34 ? 'awal' : frac < 0.67 ? 'pertengahan' : 'akhir'} ${year}`;
@@ -514,8 +407,8 @@ export function sameScenario(a: Scenario, b: Scenario) {
   return (
     a.placed === b.placed &&
     a.type === b.type &&
-    Math.round(a.position.x) === Math.round(b.position.x) &&
-    Math.round(a.position.y) === Math.round(b.position.y) &&
+    Math.abs(a.position.x - b.position.x) < 0.5 &&
+    Math.abs(a.position.y - b.position.y) < 0.5 &&
     a.dc === b.dc &&
     a.ac === b.ac &&
     a.marginRp === b.marginRp &&

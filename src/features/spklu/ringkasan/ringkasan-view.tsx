@@ -1,7 +1,9 @@
 'use client';
 
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { buildNotifications } from '../lib/notifications';
+import { useSpark } from '../store';
 import { DecisionsPanel } from './decisions-panel';
 import { EnergyChart } from './energy-chart';
 import { KpiRow } from './kpi-row';
@@ -25,14 +27,17 @@ function FadeUp({ order, children }: { order: number; children: React.ReactNode 
 }
 
 export function RingkasanView() {
+  const { data } = useSpark();
   const [alertOpen, setAlertOpen] = useState(true);
+  const feeders = useMemo(() => buildNotifications(data), [data]);
+  const critical = feeders.filter((n) => n.tone === 'critical');
 
   return (
     // reducedMotion='user': keeps the fades, drops the movement for people who ask for less motion.
     <MotionConfig reducedMotion='user'>
       <div className='relative flex flex-col'>
         <AnimatePresence mode='popLayout'>
-          {alertOpen && (
+          {alertOpen && critical.length > 0 && (
             <motion.div
               key='alert'
               className='mb-5'
@@ -43,7 +48,11 @@ export function RingkasanView() {
               }}
             >
               <FadeUp order={0}>
-                <NetworkAlert onDismiss={() => setAlertOpen(false)} />
+                <NetworkAlert
+                  critical={critical}
+                  nearCount={feeders.length - critical.length}
+                  onDismiss={() => setAlertOpen(false)}
+                />
               </FadeUp>
             </motion.div>
           )}

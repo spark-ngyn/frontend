@@ -2,18 +2,10 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: process.env.BUILD_STANDALONE === 'true' ? 'standalone' : undefined,
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'api.slingacademy.com',
-        port: ''
-      }
-    ]
-  },
   transpilePackages: ['geist'],
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production'
+    // Keep errors: they are the only trace of a failed backend call
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error'] } : false
   }
 };
 

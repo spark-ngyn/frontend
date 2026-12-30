@@ -1,82 +1,67 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Icons } from '@/components/icons';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import * as z from 'zod';
 import { FieldGroup } from '@/components/ui/field';
+import { userMutations, userQueries } from '@/features/user/api/queries';
+import type { ProfileInput } from '@/features/user/api/types';
 import { useAppForm } from '@/lib/form';
-import {
-  TAKEN_USERNAMES,
-  defaultProfile,
-  profileSchema,
-  saveSettings
-} from '../utils/settings-data';
 import { SettingsFormActions } from './settings-form-actions';
 import { SettingsSection } from './settings-section';
 
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || '?'
-  );
-}
+// Same limits as the backend (modules/user/dto)
+const profileSchema = z.object({
+  name: z.string().trim().min(2, 'Nama minimal 2 huruf.').max(100, 'Nama maksimal 100 huruf.'),
+  email: z.email('Isi alamat email yang benar.'),
+  telp_number: z.union([
+    z.literal(''),
+    z.string().regex(/^\+?\d{8,19}$/, 'Isi nomor telepon 8–19 angka, tanpa spasi.')
+  ])
+});
 
 export function ProfileSettings() {
+  const queryClient = useQueryClient();
+  const { data: me } = useSuspenseQuery(userQueries.me());
+  const { mutateAsync } = useMutation({
+    ...userMutations.updateMe(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: userQueries.me().queryKey })
+  });
+
+  const defaultValues: ProfileInput = {
+    name: me.name,
+    email: me.email,
+    telp_number: me.telp_number
+  };
   const form = useAppForm({
-    defaultValues: defaultProfile,
+    defaultValues,
     validators: { onSubmit: profileSchema },
     onSubmit: async ({ value, formApi }) => {
-      const saved = await saveSettings(value);
-      formApi.reset(saved);
-      toast.success('Profile updated');
+      try {
+        const saved = await mutateAsync(value);
+        formApi.reset({ name: saved.name, email: saved.email, telp_number: saved.telp_number });
+        toast.success('Profil diperbarui');
+      } catch {
+        toast.error('Profil gagal disimpan', {
+          description: 'Email mungkin sudah dipakai akun lain. Periksa lalu coba lagi.'
+        });
+      }
     }
   });
 
   return (
-    <SettingsSection title='Profile' description='This is how others will see you on the site.'>
-      <form.Subscribe selector={(state) => state.values.name}>
-        {(name) => <AvatarPicker name={name} />}
-      </form.Subscribe>
-
+    <SettingsSection title='Profil' description='Data akun yang dipakai untuk masuk dan dihubungi.'>
       <form
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <FieldGroup>
           <form.AppField
             name='name'
-            children={(field) => <field.TextField label='Name' required autoComplete='name' />}
-          />
-          <form.AppField
-            name='username'
-            validators={{
-              onChangeAsyncDebounceMs: 400,
-              onChangeAsync: async ({ value }) => {
-                await new Promise((resolve) => setTimeout(resolve, 300));
-                return TAKEN_USERNAMES.includes(value.trim().toLowerCase())
-                  ? { message: 'That username is taken.' }
-                  : undefined;
-              }
-            }}
-            children={(field) => (
-              <field.TextField
-                label='Username'
-                required
-                autoComplete='username'
-                description={`Your public handle. Try “${TAKEN_USERNAMES[0]}” to see a taken name.`}
-              />
-            )}
+            children={(field) => <field.TextField label='Nama' required autoComplete='name' />}
           />
           <form.AppField
             name='email'
@@ -86,91 +71,21 @@ export function ProfileSettings() {
                 type='email'
                 required
                 autoComplete='email'
-                description='Used for sign-in and account notices. Never shown publicly.'
+                description='Dipakai untuk masuk ke SPARK Engine.'
               />
             )}
           />
           <form.AppField
-            name='bio'
+            name='telp_number'
             children={(field) => (
-              <field.TextareaField
-                label='Bio'
-                maxLength={160}
-                showCount
-                placeholder='Tell people a little about yourself'
-              />
-            )}
-          />
-          <form.AppField
-            name='website'
-            children={(field) => (
-              <field.TextField
-                label='Website'
-                type='url'
-                autoComplete='url'
-                placeholder='https://'
-              />
+              <field.TextField label='Nomor telepon' type='tel' autoComplete='tel' />
             )}
           />
           <form.AppForm>
-            <SettingsFormActions label='Update profile' />
+            <SettingsFormActions label='Simpan profil' />
           </form.AppForm>
         </FieldGroup>
       </form>
     </SettingsSection>
-  );
-}
-
-/** Local preview only: the picked image never leaves the browser in this demo. */
-function AvatarPicker({ name }: { name: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-
-  return (
-    <div className='flex items-center gap-4'>
-      <Avatar className='size-16'>
-        {preview && <AvatarImage src={preview} alt='' />}
-        <AvatarFallback className='text-lg'>{initials(name)}</AvatarFallback>
-      </Avatar>
-      <div className='flex flex-col gap-2'>
-        <div className='flex flex-wrap gap-2'>
-          <Button type='button' variant='outline' size='sm' onClick={() => input.current?.click()}>
-            <Icons.upload />
-            Upload photo
-          </Button>
-          {preview && (
-            <Button type='button' variant='ghost' size='sm' onClick={() => setPreview(null)}>
-              Remove
-            </Button>
-          )}
-        </div>
-        <p className='text-muted-foreground text-xs'>PNG or JPG, up to 2 MB.</p>
-      </div>
-      <input
-        ref={input}
-        type='file'
-        accept='image/png,image/jpeg'
-        className='sr-only'
-        tabIndex={-1}
-        aria-label='Upload photo'
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          if (file.size > MAX_AVATAR_BYTES) {
-            toast.error('That image is over 2 MB.');
-            return;
-          }
-          setPreview(URL.createObjectURL(file));
-          toast.success('Photo updated');
-        }}
-      />
-    </div>
   );
 }

@@ -1,13 +1,12 @@
 import React from 'react';
 import { Heading } from '../ui/heading';
-import type { InfobarContent } from '@/components/ui/infobar';
 import { ForbiddenState } from '@/components/status-states';
 
 function PageSkeleton() {
   return (
     <div
       role='status'
-      aria-label='Loading page'
+      aria-label='Memuat halaman'
       className='flex flex-1 animate-pulse flex-col gap-4'
     >
       <div className='flex flex-col gap-2'>
@@ -26,7 +25,6 @@ export default function PageContainer({
   accessFallback,
   pageTitle,
   pageDescription,
-  infoContent,
   pageHeaderAction
 }: {
   children: React.ReactNode;
@@ -35,7 +33,6 @@ export default function PageContainer({
   accessFallback?: React.ReactNode;
   pageTitle?: string;
   pageDescription?: string;
-  infoContent?: InfobarContent;
   pageHeaderAction?: React.ReactNode;
 }) {
   if (!access) {
@@ -56,11 +53,7 @@ export default function PageContainer({
     <div className='flex min-w-0 flex-1 flex-col px-4 pt-6 pb-8 md:px-8'>
       {hasHeader && (
         <div className='mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3'>
-          <Heading
-            title={pageTitle ?? ''}
-            description={pageDescription ?? ''}
-            infoContent={infoContent}
-          />
+          <Heading title={pageTitle ?? ''} description={pageDescription ?? ''} />
           {pageHeaderAction && <div className='flex flex-wrap gap-2'>{pageHeaderAction}</div>}
         </div>
       )}

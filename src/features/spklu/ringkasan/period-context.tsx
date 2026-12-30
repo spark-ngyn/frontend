@@ -1,9 +1,12 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState } from 'react';
-import { DEFAULT_PERIOD, PERIODS, summarize, type Period, type PeriodSummary } from './data';
+import { useSpark } from '../store';
+import { buildPeriods, summarize, type Period, type PeriodSummary } from './data';
 
 interface PeriodContextValue {
+  /** Longest first; the first one is the default. */
+  periods: Period[];
   period: Period;
   setPeriodId: (id: string) => void;
   summary: PeriodSummary;
@@ -16,11 +19,13 @@ const PeriodContext = createContext<PeriodContextValue | null>(null);
  * and the page body, which sit in different parts of the tree.
  */
 export function RingkasanPeriodProvider({ children }: { children: React.ReactNode }) {
-  const [periodId, setPeriodId] = useState(DEFAULT_PERIOD.id);
+  const { data } = useSpark();
+  const [periodId, setPeriodId] = useState<string | null>(null);
+  const periods = useMemo(() => buildPeriods(data.metrics), [data.metrics]);
   const value = useMemo(() => {
-    const period = PERIODS.find((p) => p.id === periodId) ?? DEFAULT_PERIOD;
-    return { period, setPeriodId, summary: summarize(period) };
-  }, [periodId]);
+    const period = periods.find((p) => p.id === periodId) ?? periods[0];
+    return { periods, period, setPeriodId, summary: summarize(data.metrics, period) };
+  }, [data.metrics, periods, periodId]);
 
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;
 }

@@ -8,7 +8,7 @@ import { formatNumber } from '../lib/format';
 import { STATION_TYPES, sameScenario } from './model';
 import { useSimulasi } from './simulasi-context';
 
-/** In-page list filled by "Simpan skenario"; load one back or drop it. */
+/** The account's list filled by "Simpan skenario"; load one back or drop it. */
 export function SavedScenarios() {
   const { saved, scenario, loadSaved, removeSaved } = useSimulasi();
   return (
@@ -56,9 +56,7 @@ export function SavedScenarios() {
                       <p className='text-text-muted'>
                         {STATION_TYPES[s.scenario.type].label} · {s.scenario.dc} DC +{' '}
                         {s.scenario.ac} AC · balik modal{' '}
-                        {Number.isFinite(s.paybackYears)
-                          ? `${formatNumber(s.paybackYears, 1)} th`
-                          : '—'}
+                        {s.paybackYears === null ? '—' : `${formatNumber(s.paybackYears, 1)} th`}
                       </p>
                     </div>
                     <Button

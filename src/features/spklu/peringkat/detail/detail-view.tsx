@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { RecBadge } from '../../components/badges';
-import { getCandidate } from '../../data/candidates';
+import { getCandidate } from '../../lib/dataset';
 import { useSpark } from '../../store';
 import { GridReadiness, Reach } from './grid-reach';
 import { Payback } from './payback';
@@ -18,9 +18,9 @@ import { SummaryCard } from './summary-card';
 
 /** 04 · Detail Lokasi & Balik Modal. Reads the live ranking so rank and scores follow the weights. */
 export function DetailView({ id }: { id: string }) {
-  const { ranked, weights, area, openArea } = useSpark();
+  const { data, ranked, weights, area, openArea } = useSpark();
   // Opened from another area (search, Ringkasan): switch the header to the candidate's UP3
-  const region = getCandidate(id)?.region;
+  const region = getCandidate(data, id)?.region;
   useEffect(() => {
     if (region && region !== area.id) openArea(region);
   }, [region, area.id, openArea]);

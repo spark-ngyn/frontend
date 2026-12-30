@@ -6,10 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 export const SETTINGS_SECTIONS = [
-  { title: 'Profile', url: '/dashboard/settings/profile', icon: Icons.user },
-  { title: 'Account', url: '/dashboard/settings/account', icon: Icons.settings },
-  { title: 'Appearance', url: '/dashboard/settings/appearance', icon: Icons.palette },
-  { title: 'Notifications', url: '/dashboard/settings/notifications', icon: Icons.notification }
+  { title: 'Profil', url: '/dashboard/settings/profile', icon: Icons.user },
+  { title: 'Tampilan', url: '/dashboard/settings/appearance', icon: Icons.palette }
 ] as const;
 
 /** Vertical list beside the form on desktop, a scrollable row of tabs above it on smaller screens. */
@@ -18,7 +16,7 @@ export function SettingsNav() {
 
   return (
     <nav
-      aria-label='Settings'
+      aria-label='Pengaturan'
       className='no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0'
     >
       {SETTINGS_SECTIONS.map(({ title, url, icon: Icon }) => {
