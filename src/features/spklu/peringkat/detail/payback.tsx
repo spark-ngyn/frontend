@@ -4,6 +4,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/animated-number';
 import { formatNumber, formatRupiahBillion } from '../../lib/format';
+import { useSpark } from '../../store';
 import type { Candidate } from '../../types';
 import { HORIZON_YEARS, type ScenarioKey, type ScenarioResult, scenarios } from './model';
 
@@ -196,7 +197,8 @@ function CashChart({ list, selected }: { list: ScenarioResult[]; selected: Scena
 }
 
 export function Payback({ candidate }: { candidate: Candidate }) {
-  const list = scenarios(candidate);
+  const { data } = useSpark();
+  const list = scenarios(candidate, data.tariffRp);
   const [selected, setSelected] = useState<ScenarioKey>('moderat');
   const current = list.find((s) => s.key === selected)!;
 

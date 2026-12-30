@@ -1,163 +1,128 @@
-// Ringkasan SPKLU Pulau Jawa. Monthly series drive every period-dependent number on the page,
-// so the KPI cards, the chart and the footnote always agree. Units and EV totals end at the
-// province figures in data/java.ts; energy and utilisation are modelled from those units,
-// not taken from any operator's transaction records.
-import { JAVA_TOTAL, PRIORITY_AREAS } from '../data/java';
-import type { Recommendation } from '../types';
+// Reporting periods and the numbers behind them. Every period-dependent figure on the page comes
+// from the same monthly metrics, so the KPI cards, the chart and the footnote always agree.
+import type { MonthlyMetric } from '../api/types';
+import type { SparkData } from '../lib/dataset';
+import { BUSY_PCT, IDLE_PCT } from '../lib/utilization';
+import type { ExistingStation, Recommendation, Utilization } from '../types';
 
-export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov'];
-
-/**
- * Energi terjual per bulan, ribu kWh, all SPKLU on Java. About 1.700–1.800 kWh per unit a
- * month in 2026; Lebaran (Mar 2026, end of Mar 2025) shows as a bump.
- */
-export const ENERGY_2026 = [5480, 5390, 6610, 5940, 6230, 6480, 6870, 6950, 7180, 7460, 7720];
-export const ENERGY_2025 = [1720, 1690, 2280, 2610, 2590, 2860, 3170, 3420, 3740, 4090, 4460];
-
-/** Average price paid incl. PPJ, Rp miliar per ribu kWh (≈ Rp 2.575/kWh 2026, Rp 2.545/kWh 2025). */
-const TARIFF_2026 = 0.002575;
-const TARIFF_2025 = 0.002545;
-
-/** SPKLU units (every operator) and locations at the end of each month; Dec 2025 per ESDM. */
-const UNITS_DEC_2025 = JAVA_TOTAL.units2025;
-const SPKLU_UNITS = [3624, 3688, 3757, 3821, 3893, 3970, 4042, 4111, 4185, 4268, JAVA_TOTAL.units];
-const SPKLU_LOCATIONS = [1611, 1639, 1670, 1698, 1730, 1764, 1796, 1827, 1860, 1897, 1937];
-
-/** Share of time machines are charging, %: energy per unit ÷ what a unit could deliver. */
-const UTIL_2026 = [9.6, 9.3, 11.2, 9.9, 10.2, 10.4, 10.8, 10.8, 10.9, 11.2, 11.3];
-const UTIL_2025 = [4.1, 3.9, 5.2, 5.8, 5.6, 6.0, 6.5, 6.8, 7.3, 7.7, 8.2];
-export const UTIL_TARGET = 15;
-
-/** Battery-electric cars on Java (estimate, one month behind) and year-on-year growth, %. */
-const EV_REGISTERED = [
-  134_700,
-  141_200,
-  148_000,
-  154_600,
-  161_900,
-  169_000,
-  176_100,
-  183_500,
-  191_600,
-  200_300,
-  JAVA_TOTAL.evCars
-];
-const EV_YOY = [112, 108, 104, 100, 97, 94, 92, 90, 88, 86, 85];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 export interface Period {
   id: string;
+  /** "Jan – Nov 2026" */
   label: string;
   /** "Jan–Nov 2025", the same months a year earlier. */
   compare: string;
-  /** Inclusive month indexes into the series above. */
+  year: number;
+  /** Inclusive months, 1–12. */
   start: number;
   end: number;
 }
 
-export const PERIODS: Period[] = [
-  {
-    id: 'jan-nov',
-    label: 'Jan – Nov 2026',
-    compare: 'Jan–Nov 2025',
-    start: 0,
-    end: 10
-  },
-  {
-    id: 'jul-nov',
-    label: 'Jul – Nov 2026',
-    compare: 'Jul–Nov 2025',
-    start: 6,
-    end: 10
-  },
-  {
-    id: 'jul-sep',
-    label: 'Jul – Sep 2026',
-    compare: 'Jul–Sep 2025',
-    start: 6,
-    end: 8
-  },
-  {
-    id: 'jan-jun',
-    label: 'Jan – Jun 2026',
-    compare: 'Jan–Jun 2025',
-    start: 0,
-    end: 5
-  },
-  { id: 'nov', label: 'Nov 2026', compare: 'Nov 2025', start: 10, end: 10 }
-];
+/** Periods of the latest year: to date, second half, last full quarter, first half, last month. */
+export function buildPeriods(metrics: MonthlyMetric[]): Period[] {
+  const [year, latest] = metrics[metrics.length - 1].month.split('-').map(Number);
+  const quarterEnd = Math.floor(latest / 3) * 3;
+  const ranges = [
+    [1, latest],
+    [7, latest],
+    [quarterEnd - 2, quarterEnd],
+    [1, 6],
+    [latest, latest]
+  ].filter(([start, end]) => start >= 1 && start <= end && end <= latest);
 
-export const DEFAULT_PERIOD = PERIODS[0];
-
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-const mean = (values: number[]) => sum(values) / values.length;
+  const periods = ranges.map(([start, end]): Period => {
+    const months = (separator: string) =>
+      start === end ? MONTHS[end - 1] : `${MONTHS[start - 1]}${separator}${MONTHS[end - 1]}`;
+    return {
+      id: `${year}-${start}-${end}`,
+      label: `${months(' – ')} ${year}`,
+      compare: `${months('–')} ${year - 1}`,
+      year,
+      start,
+      end
+    };
+  });
+  return periods.filter((p, i) => periods.findIndex((other) => other.id === p.id) === i);
+}
 
 export interface MonthEnergy {
-  index: number;
   month: string;
+  /** Energy sold, thousand kWh, in the period's year and the year before. */
   current: number;
   previous: number;
 }
 
+/** Growth figures are null when last year's numbers are missing. */
 export interface PeriodSummary {
   units: number;
-  unitsAdded: number;
+  unitsAdded: number | null;
   locations: number;
   /** Juta kWh */
   energyMillion: number;
-  energyGrowthPct: number;
+  energyGrowthPct: number | null;
   /** Rp miliar */
   transactionBillion: number;
-  transactionGrowthPct: number;
+  transactionGrowthPct: number | null;
   utilizationPct: number;
-  utilizationDelta: number;
-  evRegistered: number;
-  evGrowthPct: number;
-  evSource: string;
-  /** 2026 energy ÷ 2025 energy for the same months. */
-  growthMultiple: number;
+  utilizationDelta: number | null;
+  evCars: number;
+  evGrowthPct: number | null;
+  /** This period's energy ÷ the same months a year earlier. */
+  growthMultiple: number | null;
   months: MonthEnergy[];
 }
 
-export function summarize(period: Period): PeriodSummary {
-  const { start, end } = period;
-  const slice = <T>(values: T[]) => values.slice(start, end + 1);
-  const energy = sum(slice(ENERGY_2026));
-  const energyPrev = sum(slice(ENERGY_2025));
-  const transaction = energy * TARIFF_2026;
-  const transactionPrev = energyPrev * TARIFF_2025;
-  const utilization = mean(slice(UTIL_2026));
-  const sourceMonth = end === 0 ? 'Des 2025' : `${MONTHS[end - 1]} 2026`;
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+const growthPct = (now: number, before: number) => (before > 0 ? (now / before - 1) * 100 : null);
+
+export function summarize(metrics: MonthlyMetric[], period: Period): PeriodSummary {
+  const { year, start, end } = period;
+  const byMonth = new Map(metrics.map((m) => [m.month, m]));
+  const metric = (y: number, m: number) => byMonth.get(`${y}-${String(m).padStart(2, '0')}`);
+  const range = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+
+  const totals = (y: number) => {
+    const rows = range.map((m) => metric(y, m)).filter((m) => m !== undefined);
+    const utils = rows.map((m) => m.util_pct).filter((v) => v !== null);
+    return {
+      energy: sum(rows.map((m) => m.energy_mwh ?? 0)),
+      // MWh × Rp/kWh = thousand rupiah
+      transaction: sum(rows.map((m) => (m.energy_mwh ?? 0) * (m.price_rp_per_kwh ?? 0))) / 1e6,
+      utilization: utils.length > 0 ? sum(utils) / utils.length : null
+    };
+  };
+  const now = totals(year);
+  const before = totals(year - 1);
+  const last = metric(year, end);
+  const unitsBefore = (start === 1 ? metric(year - 1, 12) : metric(year, start - 1))?.units;
+  const units = last?.units ?? 0;
+  const utilization = now.utilization ?? 0;
 
   return {
-    units: SPKLU_UNITS[end],
-    unitsAdded: SPKLU_UNITS[end] - (start === 0 ? UNITS_DEC_2025 : SPKLU_UNITS[start - 1]),
-    locations: SPKLU_LOCATIONS[end],
-    energyMillion: energy / 1000,
-    energyGrowthPct: (energy / energyPrev - 1) * 100,
-    transactionBillion: transaction,
-    transactionGrowthPct: (transaction / transactionPrev - 1) * 100,
+    units,
+    unitsAdded: unitsBefore ? units - unitsBefore : null,
+    locations: last?.locations ?? 0,
+    energyMillion: now.energy / 1000,
+    energyGrowthPct: growthPct(now.energy, before.energy),
+    transactionBillion: now.transaction,
+    transactionGrowthPct: growthPct(now.transaction, before.transaction),
     utilizationPct: utilization,
-    utilizationDelta: utilization - mean(slice(UTIL_2025)),
-    evRegistered: EV_REGISTERED[end],
-    evGrowthPct: EV_YOY[end],
-    evSource: `Estimasi, ${sourceMonth}`,
-    growthMultiple: energy / energyPrev,
-    months: slice(MONTHS).map((month, i) => ({
-      index: start + i,
-      month,
-      current: ENERGY_2026[start + i],
-      previous: ENERGY_2025[start + i]
+    utilizationDelta: before.utilization === null ? null : utilization - before.utilization,
+    evCars: last?.ev_cars ?? 0,
+    evGrowthPct: last?.ev_growth_pct ?? null,
+    growthMultiple: before.energy > 0 ? now.energy / before.energy : null,
+    months: range.map((m) => ({
+      month: MONTHS[m - 1],
+      current: metric(year, m)?.energy_mwh ?? 0,
+      previous: metric(year - 1, m)?.energy_mwh ?? 0
     }))
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Peta prioritas
-
-/** Rank (1–5) of each priority kab/kota, by its order in PRIORITY_AREAS. */
-export const PRIORITY_RANK: Record<string, number> = Object.fromEntries(
-  PRIORITY_AREAS.map((area, i) => [area.id, i + 1])
-);
+/** Rank (1–5) of a priority kab/kota: they come best first. */
+export const priorityRank = (data: SparkData, id: string) =>
+  data.priorityAreas.findIndex((a) => a.id === id) + 1;
 
 /** Choropleth fills: the design's pastel map swatches (theme tokens, so dark mode works). */
 export const REGION_FILL: Record<Recommendation, string> = {
@@ -174,58 +139,37 @@ export const REC_HINT: Record<Recommendation, string> = {
   explore: 'pantau dulu'
 };
 
-// ---------------------------------------------------------------------------------------------
-// Keputusan bulan ini & keterpakaian
-
-export const DECISIONS: {
-  rec: Recommendation;
-  count: number;
-  unit: string;
-  note: string;
-}[] = [
-  {
-    rec: 'invest',
-    count: 64,
-    unit: 'lokasi',
-    note: 'Dibangun dengan anggaran PLN'
-  },
-  {
-    rec: 'partnership',
-    count: 97,
-    unit: 'lokasi',
-    note: 'Kerja sama dengan pemilik lahan'
-  },
-  {
-    rec: 'optimize',
-    count: 212,
-    unit: 'SPKLU',
-    note: 'Tambah/ganti mesin yang ada'
-  },
-  { rec: 'explore', count: 138, unit: 'lokasi', note: 'Lengkapi data dulu' }
+export const DECISIONS: { rec: Recommendation; unit: string; note: string }[] = [
+  { rec: 'invest', unit: 'lokasi', note: 'Dibangun dengan anggaran PLN' },
+  { rec: 'partnership', unit: 'lokasi', note: 'Kerja sama dengan pemilik lahan' },
+  { rec: 'optimize', unit: 'SPKLU', note: 'Tambah/ganti mesin yang ada' },
+  { rec: 'explore', unit: 'lokasi', note: 'Lengkapi data dulu' }
 ];
 
-export const UTILIZATION_BANDS = [
-  {
-    id: 'busy',
-    label: 'Sering antre',
-    hint: 'dipakai > 18% waktu',
-    count: 412,
-    fill: 'bg-status-critical'
-  },
-  {
-    id: 'normal',
-    label: 'Normal',
-    hint: 'dipakai 5–18% waktu',
-    count: 2236,
-    fill: 'bg-border-strong'
-  },
-  {
-    id: 'idle',
-    label: 'Jarang dipakai',
-    hint: 'dipakai < 5% waktu',
-    count: 1711,
-    fill: 'bg-brand-blue-600'
-  }
-] as const;
-
-export type UtilizationBandId = (typeof UTILIZATION_BANDS)[number]['id'];
+/** Mapped SPKLU locations per usage band. */
+export function utilizationBands(stations: ExistingStation[]) {
+  const count = (u: Utilization) => stations.filter((s) => s.utilization === u).length;
+  return [
+    {
+      id: 'padat',
+      label: 'Sering antre',
+      hint: `dipakai ≥ ${BUSY_PCT}% waktu`,
+      count: count('padat'),
+      fill: 'bg-status-critical'
+    },
+    {
+      id: 'normal',
+      label: 'Normal',
+      hint: `dipakai ${IDLE_PCT}–${BUSY_PCT}% waktu`,
+      count: count('normal'),
+      fill: 'bg-border-strong'
+    },
+    {
+      id: 'sepi',
+      label: 'Jarang dipakai',
+      hint: `dipakai < ${IDLE_PCT}% waktu`,
+      count: count('sepi'),
+      fill: 'bg-brand-blue-600'
+    }
+  ] satisfies { id: Utilization; label: string; hint: string; count: number; fill: string }[];
+}

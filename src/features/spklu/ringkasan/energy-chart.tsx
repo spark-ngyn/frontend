@@ -10,23 +10,26 @@ import { formatNumber } from '../lib/format';
 import type { MonthEnergy } from './data';
 import { useRingkasanPeriod } from './period-context';
 
-const MAX = 8000; // ribu kWh at the top gridline (labelled 8 juta)
-const PLOT_H = 150; // px between the 0 and MAX gridlines
+const PLOT_H = 150; // px between the 0 and top gridlines
+/** Top gridline, thousand kWh: the next even million above the highest bar. */
+const chartMax = (months: MonthEnergy[]) =>
+  Math.max(1, Math.ceil(Math.max(...months.flatMap((m) => [m.current, m.previous])) / 2000)) * 2000;
 const STAGGER = 35; // ms between bars on first view
-const barPx = (value: number) => (value / MAX) * PLOT_H;
 /** 7720 (ribu kWh) → "7,72 jt" */
 const jt = (ribu: number) => `${formatNumber(ribu / 1000, 2)} jt`;
 
 type Series = 'current' | 'previous';
-const SERIES: { key: Series; label: string; swatch: string }[] = [
-  { key: 'current', label: '2026', swatch: 'bg-brand-blue-500/40' },
-  { key: 'previous', label: '2025', swatch: 'bg-border-strong' }
+const SERIES: { key: Series; swatch: string }[] = [
+  { key: 'current', swatch: 'bg-brand-blue-500/40' },
+  { key: 'previous', swatch: 'bg-border-strong' }
 ];
 
-/** Energi terjual per bulan, 2026 vs 2025, for the months of the selected period. */
+/** Energi terjual per bulan vs the year before, for the months of the selected period. */
 export function EnergyChart() {
-  const { summary } = useRingkasanPeriod();
+  const { period, summary } = useRingkasanPeriod();
   const months = summary.months;
+  const max = chartMax(months);
+  const years: Record<Series, number> = { current: period.year, previous: period.year - 1 };
   const plotRef = useRef<HTMLDivElement>(null);
   const inView = useInView(plotRef, { once: true, amount: 0.5 });
   const [entered, setEntered] = useState(false);
@@ -70,7 +73,7 @@ export function EnergyChart() {
   return (
     <Panel
       title='Energi terjual per bulan'
-      description='Juta kWh · 2026 dibanding 2025'
+      description={`Juta kWh · ${years.current} dibanding ${years.previous}`}
       action={
         <div className='flex items-center gap-1.5' role='group' aria-label='Tampilkan seri'>
           {SERIES.map((s) => (
@@ -90,7 +93,7 @@ export function EnergyChart() {
                   !visible[s.key] && 'opacity-30'
                 )}
               />
-              <span className='font-semibold'>{s.label}</span>
+              <span className='font-semibold'>{years[s.key]}</span>
             </Toggle>
           ))}
         </div>
@@ -98,7 +101,7 @@ export function EnergyChart() {
       className='flex flex-col'
     >
       <div className='relative h-[190px]'>
-        {[MAX, MAX / 2, 0].map((tick, i) => (
+        {[max, max / 2, 0].map((tick, i) => (
           <div key={tick} aria-hidden>
             <span
               className='text-text-muted absolute left-0 text-xs leading-4'
@@ -125,7 +128,7 @@ export function EnergyChart() {
           aria-valuemin={0}
           aria-valuemax={last}
           aria-valuenow={activeIndex ?? last}
-          aria-valuetext={`${focused.month} 2026: ${jt(focused.current)} kWh, 2025: ${jt(focused.previous)} kWh`}
+          aria-valuetext={`${focused.month} ${years.current}: ${jt(focused.current)} kWh, ${years.previous}: ${jt(focused.previous)} kWh`}
           onKeyDown={onKeyDown}
           onFocus={() => setActive((a) => a ?? last)}
           onBlur={() => setActive(null)}
@@ -135,8 +138,9 @@ export function EnergyChart() {
         >
           {months.map((m, i) => (
             <MonthColumn
-              key={m.index}
+              key={m.month}
               data={m}
+              max={max}
               order={i}
               isLatest={i === last}
               isActive={activeIndex === i}
@@ -152,6 +156,7 @@ export function EnergyChart() {
         {activeIndex !== null && (
           <MonthTooltip
             data={months[activeIndex]}
+            years={years}
             index={activeIndex}
             count={months.length}
             visible={visible}
@@ -159,19 +164,22 @@ export function EnergyChart() {
         )}
       </div>
 
-      <div className='bg-brand-blue-50 mt-auto flex items-center gap-2 rounded-[10px] px-3 py-2.5'>
-        <Icons.trendingUp className='text-brand-blue-600 size-4 shrink-0' />
-        <p className='text-text-primary text-xs leading-4'>
-          Naik {formatNumber(summary.growthMultiple, 1)}× dibanding tahun lalu. Permintaan tumbuh
-          lebih cepat dari jumlah SPKLU.
-        </p>
-      </div>
+      {summary.growthMultiple !== null && (
+        <div className='bg-brand-blue-50 mt-auto flex items-center gap-2 rounded-[10px] px-3 py-2.5'>
+          <Icons.trendingUp className='text-brand-blue-600 size-4 shrink-0' />
+          <p className='text-text-primary text-xs leading-4'>
+            {formatNumber(summary.growthMultiple, 1)}× penjualan {period.compare}.
+          </p>
+        </div>
+      )}
     </Panel>
   );
 }
 
 interface MonthColumnProps {
   data: MonthEnergy;
+  /** Value at the top gridline. */
+  max: number;
   order: number;
   isLatest: boolean;
   isActive: boolean;
@@ -184,6 +192,7 @@ interface MonthColumnProps {
 
 function MonthColumn({
   data,
+  max,
   order,
   isLatest,
   isActive,
@@ -199,6 +208,7 @@ function MonthColumn({
     opacity: show ? 1 : 0,
     transition: `transform ${entered ? 250 : 600}ms var(--ease-out) ${delay + extraDelay}ms, opacity 150ms var(--ease-out)`
   });
+  const barPx = (value: number) => (value / max) * PLOT_H;
   const currentH = barPx(data.current);
   const calloutAbove = currentH + 26 <= PLOT_H;
 
@@ -251,12 +261,13 @@ function MonthColumn({
 
 interface MonthTooltipProps {
   data: MonthEnergy;
+  years: Record<Series, number>;
   index: number;
   count: number;
   visible: Record<Series, boolean>;
 }
 
-function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
+function MonthTooltip({ data, years, index, count, visible }: MonthTooltipProps) {
   const center = ((index + 0.5) / count) * 100;
   const align = index < 2 ? 'start' : index > count - 3 ? 'end' : 'center';
   const growth = (data.current / data.previous - 1) * 100;
@@ -275,13 +286,15 @@ function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
               : 'translateX(-12px)'
       }}
     >
-      <p className='text-text-primary font-semibold'>{data.month} 2026</p>
+      <p className='text-text-primary font-semibold'>
+        {data.month} {years.current}
+      </p>
       <dl className='mt-1 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5'>
         {visible.current && (
           <>
             <dt className='text-text-secondary flex items-center gap-1.5'>
               <span className='bg-brand-blue-600 size-2 rounded-[2px]' />
-              2026
+              {years.current}
             </dt>
             <dd className='text-text-primary text-right font-semibold tabular-nums'>
               {jt(data.current)} kWh
@@ -292,7 +305,7 @@ function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
           <>
             <dt className='text-text-secondary flex items-center gap-1.5'>
               <span className='bg-border-strong size-2 rounded-[2px]' />
-              2025
+              {years.previous}
             </dt>
             <dd className='text-text-primary text-right font-semibold tabular-nums'>
               {jt(data.previous)} kWh
@@ -300,7 +313,16 @@ function MonthTooltip({ data, index, count, visible }: MonthTooltipProps) {
           </>
         )}
       </dl>
-      <p className='text-status-ok-text mt-1 font-semibold'>▲ {formatNumber(growth)}% dari 2025</p>
+      {data.previous > 0 && (
+        <p
+          className={cn(
+            'mt-1 font-semibold',
+            growth < 0 ? 'text-status-critical-text' : 'text-status-ok-text'
+          )}
+        >
+          {growth < 0 ? '▼' : '▲'} {formatNumber(Math.abs(growth))}% dari {years.previous}
+        </p>
+      )}
     </div>
   );
 }

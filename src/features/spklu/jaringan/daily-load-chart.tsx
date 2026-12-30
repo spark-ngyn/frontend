@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Panel } from '../components/panel';
-import { SAFE_LOAD_PCT } from '../data/network';
 import { formatNumber } from '../lib/format';
+import { SAFE_LOAD_PCT } from '../lib/grid';
 import { useSpark } from '../store';
 import type { Feeder } from '../types';
 import { type DailyLoad, dailyLoad, hourLabel, hourRange, pctOf, suggestion } from './lib';
@@ -28,7 +28,7 @@ export function DailyLoadChart({ feeder, className }: DailyLoadChartProps) {
   return (
     <Panel
       title={`Beban harian · Penyulang ${feeder.name}`}
-      description='Rata-rata 30 hari terakhir. Pilih penyulang lain di daftar untuk mengganti grafik.'
+      description='Perkiraan beban rata-rata per jam. Pilih penyulang lain di daftar untuk mengganti grafik.'
       className={className}
     >
       {/* Crossfade: old and new feeder share one grid cell while they swap */}
@@ -236,6 +236,7 @@ function LegendItem({ className, children }: { className: string; children: Reac
 }
 
 function Summary({ feeder, data }: { feeder: Feeder; data: DailyLoad }) {
+  const { data: spark } = useSpark();
   const nowOver = data.peak.load > data.safe;
   const afterOver = data.overHours.length > 0;
   const contiguous = data.overHours.every((h, i) => i === 0 || h === data.overHours[i - 1] + 1);
@@ -265,7 +266,7 @@ function Summary({ feeder, data }: { feeder: Feeder; data: DailyLoad }) {
       <div className='bg-brand-blue-50 flex gap-2 rounded-[10px] p-2.5'>
         <Icons.sparkles className='text-brand-blue-600 mt-px size-4 shrink-0' />
         <p className='text-brand-blue-700 text-xs leading-4'>
-          {suggestion(feeder, data, feeder.name)}
+          {suggestion(spark.feeders, feeder, data, feeder.name)}
         </p>
       </div>
     </div>

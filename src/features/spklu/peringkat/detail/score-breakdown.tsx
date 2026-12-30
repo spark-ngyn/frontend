@@ -4,6 +4,7 @@ import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { AnimatedNumber } from '../../components/animated-number';
 import { formatNumber } from '../../lib/format';
+import { useSpark } from '../../store';
 import type { ScoredCandidate, Weights } from '../../types';
 import { type IndicatorRow, indicatorRows, strengths } from './model';
 
@@ -97,8 +98,9 @@ export function ScoreBreakdown({
   candidate: ScoredCandidate;
   weights: Weights;
 }) {
-  const { market, invest } = indicatorRows(candidate, weights);
-  const { strongest, weakest } = strengths(candidate, weights);
+  const { data } = useSpark();
+  const { market, invest } = indicatorRows(data, candidate, weights);
+  const { strongest, weakest } = strengths(data, candidate, weights);
   return (
     <section
       aria-labelledby='asal-skor-title'

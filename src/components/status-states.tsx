@@ -8,17 +8,17 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 // The copy and actions for each full-page state, shared by the route files
-// (not-found.tsx, error.tsx, maintenance), access fallbacks and the Elements showcase.
+// (not-found.tsx, error.tsx) and access fallbacks.
 
 const dashboardLink = (
   <Link href='/dashboard/ringkasan' className={cn(buttonVariants())}>
-    Back to dashboard
+    Kembali ke Ringkasan
   </Link>
 );
 
 export function NotFoundState({
-  title = 'Page not found',
-  description = 'The page you’re looking for doesn’t exist or has moved. Check the address, or head back to the dashboard.',
+  title = 'Halaman tidak ditemukan',
+  description = 'Halaman ini tidak ada atau sudah dipindahkan. Periksa alamatnya, atau kembali ke Ringkasan.',
   className
 }: {
   title?: string;
@@ -57,25 +57,25 @@ export function ErrorState({
     <StatusPage
       className={className}
       code='500'
-      title='Something went wrong'
-      description='An unexpected error stopped this page from loading. Try again, and if it keeps happening, contact support.'
+      title='Halaman gagal dimuat'
+      description='Server data mungkin sedang tidak bisa dihubungi. Coba lagi, dan hubungi admin kalau terus terjadi.'
       actions={
         <>
           {onRetry && (
             <Button onClick={onRetry} disabled={retrying}>
               {retrying && <Icons.spinner className='animate-spin' />}
-              {retrying ? 'Retrying…' : 'Try again'}
+              {retrying ? 'Mencoba lagi…' : 'Coba lagi'}
             </Button>
           )}
           <Link href='/dashboard/ringkasan' className={cn(buttonVariants({ variant: 'outline' }))}>
-            Back to dashboard
+            Kembali ke Ringkasan
           </Link>
         </>
       }
       footer={
         digest && (
           <p className='text-muted-foreground text-xs'>
-            Error ID: <span className='font-mono'>{digest}</span>
+            Kode galat: <span className='font-mono'>{digest}</span>
           </p>
         )
       }
@@ -88,31 +88,14 @@ export function ForbiddenState({ className }: { className?: string }) {
     <StatusPage
       className={className}
       code='403'
-      title='Access restricted'
-      description='You don’t have permission to view this page. Ask a workspace admin to grant you access.'
+      title='Akses dibatasi'
+      description='Akun Anda belum punya izin membuka halaman ini. Minta akses ke admin.'
       actions={
         <>
           <GoBackButton />
           {dashboardLink}
         </>
       }
-    />
-  );
-}
-
-export function MaintenanceState({ className }: { className?: string }) {
-  return (
-    <StatusPage
-      className={className}
-      icon={<Icons.settings />}
-      title='Down for scheduled maintenance'
-      description='We’re upgrading the dashboard to make it faster. It’ll be back shortly, and nothing you saved is affected.'
-      actions={
-        <Button variant='outline' onClick={() => window.location.reload()}>
-          Check again
-        </Button>
-      }
-      footer={<p className='text-muted-foreground text-xs'>Usually takes under 30 minutes.</p>}
     />
   );
 }

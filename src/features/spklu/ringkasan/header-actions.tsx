@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
 import { toast } from 'sonner';
 import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,9 +12,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { LoadingButton } from '@/components/ui/loading-button';
+import { downloadText } from '../lib/download';
 import { formatNumber } from '../lib/format';
-import { PERIODS } from './data';
 import { useRingkasanPeriod } from './period-context';
 
 const triggerClass =
@@ -22,40 +21,22 @@ const triggerClass =
 
 /** Period picker + "Unduh laporan" for the page header. */
 export function RingkasanHeaderActions() {
-  const { period, setPeriodId, summary } = useRingkasanPeriod();
-  const [downloading, setDownloading] = useState(false);
+  const { periods, period, setPeriodId, summary } = useRingkasanPeriod();
 
   const download = () => {
-    setDownloading(true);
-    const job = new Promise<string>((resolve) => {
-      setTimeout(() => {
-        const rows = [
-          ['Indikator', period.label],
-          ['SPKLU beroperasi (unit)', summary.units],
-          ['Lokasi', summary.locations],
-          ['Energi terjual (juta kWh)', formatNumber(summary.energyMillion, 2)],
-          ['Nilai transaksi (Rp miliar)', formatNumber(summary.transactionBillion, 1)],
-          ['Rata-rata keterpakaian (%)', formatNumber(summary.utilizationPct, 1)],
-          ['Mobil listrik (estimasi)', summary.evRegistered],
-          ...summary.months.map((m) => [`Energi ${m.month} 2026 (ribu kWh)`, m.current])
-        ];
-        const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(';')).join('\n');
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-        const name = `ringkasan-spklu-jawa-${period.id}-2026.csv`;
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = name;
-        link.click();
-        URL.revokeObjectURL(url);
-        resolve(name);
-      }, 900);
-    });
-    toast.promise(job, {
-      loading: `Menyiapkan laporan ${period.label}…`,
-      success: (name) => `Laporan diunduh: ${name}`,
-      error: 'Laporan gagal dibuat'
-    });
-    void job.finally(() => setDownloading(false));
+    const rows = [
+      ['Indikator', period.label],
+      ['SPKLU beroperasi (unit)', summary.units],
+      ['Lokasi', summary.locations],
+      ['Energi terjual (juta kWh)', formatNumber(summary.energyMillion, 2)],
+      ['Nilai transaksi (Rp miliar)', formatNumber(summary.transactionBillion, 1)],
+      ['Rata-rata keterpakaian (%)', formatNumber(summary.utilizationPct, 1)],
+      ['Mobil listrik (perkiraan)', summary.evCars],
+      ...summary.months.map((m) => [`Energi ${m.month} ${period.year} (ribu kWh)`, m.current])
+    ];
+    const name = `ringkasan-spklu-jawa-${period.id}.csv`;
+    downloadText(name, rows.map((row) => row.map((cell) => `"${cell}"`).join(';')).join('\r\n'));
+    toast.success('Laporan diunduh', { description: name });
   };
 
   return (
@@ -76,7 +57,7 @@ export function RingkasanHeaderActions() {
               value={period.id}
               onValueChange={(id) => setPeriodId(String(id))}
             >
-              {PERIODS.map((p) => (
+              {periods.map((p) => (
                 <DropdownMenuRadioItem key={p.id} value={p.id}>
                   {p.label}
                 </DropdownMenuRadioItem>
@@ -85,16 +66,14 @@ export function RingkasanHeaderActions() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <LoadingButton
+      <Button
         variant='outline'
-        loading={downloading}
-        loadingLabel='Menyiapkan laporan…'
         onClick={download}
         className='border-border-strong bg-card text-text-primary h-9 gap-2 px-3.5 font-semibold'
       >
         Unduh laporan
         <Icons.download className='size-4' />
-      </LoadingButton>
+      </Button>
     </>
   );
 }

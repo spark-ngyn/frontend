@@ -1,35 +1,40 @@
 'use client';
 
 import { useInView } from 'motion/react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Panel } from '../components/panel';
 import { formatNumber } from '../lib/format';
-import { UTILIZATION_BANDS, type UtilizationBandId } from './data';
+import { useSpark } from '../store';
+import type { Utilization } from '../types';
+import { utilizationBands } from './data';
 import { GhostLink } from './ghost-link';
 
-const total = UTILIZATION_BANDS.reduce((sum, band) => sum + band.count, 0);
-const busy = UTILIZATION_BANDS[0].count;
-const idle = UTILIZATION_BANDS[2].count;
-
-/** Segmented bar of every SPKLU unit on Java by utilisation; hovering a legend row isolates its segment. */
+/** Segmented bar of every mapped SPKLU location on Java by utilisation; hovering a legend row isolates its segment. */
 export function UtilizationPanel() {
+  const { data } = useSpark();
+  const bands = useMemo(() => utilizationBands(data.stations), [data.stations]);
+  const [busy, , idle] = bands.map((b) => b.count);
   const barRef = useRef<HTMLDivElement>(null);
   const inView = useInView(barRef, { once: true, amount: 0.6 });
-  const [active, setActive] = useState<UtilizationBandId | null>(null);
+  const [active, setActive] = useState<Utilization | null>(null);
 
   return (
     <Panel
       title='Keterpakaian SPKLU belum merata'
-      description='Persentase waktu mesin dipakai mengisi daya'
+      description={`Perkiraan waktu mesin dipakai di ${formatNumber(data.stations.length)} lokasi terpetakan`}
       className='flex flex-col'
     >
       <div>
         <p className='text-text-primary text-xl leading-[26px] font-bold tracking-[-0.01em]'>
-          1 dari {Math.round(total / idle)} SPKLU jarang dipakai
+          {idle > 0
+            ? `1 dari ${Math.round(data.stations.length / idle)} SPKLU jarang dipakai`
+            : 'Tidak ada SPKLU yang jarang dipakai'}
         </p>
         <p className='text-text-secondary mt-0.5 text-sm leading-5'>
-          sementara {busy} SPKLU lain sering membuat pengguna antre.
+          {busy > 0
+            ? `sementara ${busy} SPKLU lain sering membuat pengguna antre.`
+            : 'dan belum ada yang sering membuat pengguna antre.'}
         </p>
       </div>
 
@@ -37,9 +42,9 @@ export function UtilizationPanel() {
         ref={barRef}
         className='mt-4 flex h-[18px] gap-[3px]'
         role='img'
-        aria-label={UTILIZATION_BANDS.map((b) => `${b.label} ${b.count} unit`).join(', ')}
+        aria-label={bands.map((b) => `${b.label} ${b.count} lokasi`).join(', ')}
       >
-        {UTILIZATION_BANDS.map((band, i) => (
+        {bands.map((band, i) => (
           <div
             key={band.id}
             onPointerEnter={() => setActive(band.id)}
@@ -59,7 +64,7 @@ export function UtilizationPanel() {
       </div>
 
       <ul className='mt-4 flex flex-col gap-2.5'>
-        {UTILIZATION_BANDS.map((band) => (
+        {bands.map((band) => (
           <li
             key={band.id}
             onPointerEnter={() => setActive(band.id)}
@@ -77,7 +82,7 @@ export function UtilizationPanel() {
               {band.hint}
             </span>
             <span className='text-text-primary text-sm leading-5 font-semibold whitespace-nowrap tabular-nums'>
-              {formatNumber(band.count)} unit
+              {formatNumber(band.count)} lokasi
             </span>
           </li>
         ))}

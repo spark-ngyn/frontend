@@ -68,3 +68,20 @@ export function formatCoords(p: MapPoint) {
   const [lng, lat] = pxToLngLat(p);
   return `${decimal(lat)}, ${decimal(lng)}`;
 }
+
+/** Closest point on a line, its distance, and the direction of the line there. */
+export function nearestOnPolyline(p: MapPoint, path: MapPoint[]) {
+  let best = { km: Infinity, point: path[0], dir: 0 };
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    const point = { x: a.x + t * dx, y: a.y + t * dy };
+    const km = distanceKm(p, point);
+    if (km < best.km) best = { km, point, dir: Math.atan2(dy, dx) };
+  }
+  return best;
+}

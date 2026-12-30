@@ -10,7 +10,7 @@ When adding a new theme, follow this journey:
 2. **Import theme** → Add `@import` to `src/styles/theme.css`
 3. **Register theme** → Add to `THEMES` array in `src/components/themes/theme.config.ts`
 4. **Add fonts (if needed)** → Import fonts in `src/components/themes/font.config.ts` if using custom Google Fonts
-5. **Set as default (optional)** → Update `DEFAULT_THEME` in `src/components/themes/active-theme.tsx`
+5. **Set as default (optional)** → Update `DEFAULT_THEME` in `src/components/themes/theme.config.ts`
 
 See the **Step-by-Step Guide** section below for detailed instructions.
 
@@ -18,8 +18,8 @@ See the **Step-by-Step Guide** section below for detailed instructions.
 
 To make your new theme the default (so it loads automatically without the theme switcher):
 
-1. Open `src/components/themes/active-theme.tsx`
-2. Change line 12: `const DEFAULT_THEME = 'your-theme-name';`
+1. Open `src/components/themes/theme.config.ts`
+2. Change `export const DEFAULT_THEME = 'your-theme-name';`
 3. Save and restart your dev server
 
 That's it! Your theme will now be the default for all new users.
@@ -318,11 +318,6 @@ export const fontVariables = cn(
 - You can use any Google Font available in `next/font/google`
 - Check existing fonts in `font.config.ts` before adding new ones - you might be able to reuse them
 
-**Example:** The `notebook` theme uses `Architects Daughter`:
-
-- Imported in `font.config.ts` as `Architects_Daughter`
-- Used in `notebook.css` as `'Architects Daughter'` (with quotes and space)
-
 ### Step 6: Set as Default Theme (Optional)
 
 If you want your theme to be the default theme that loads when users first visit the application (without needing the theme switcher), update the default theme constant:
@@ -334,7 +329,7 @@ If you want your theme to be the default theme that loads when users first visit
  * Default theme that loads when no user preference is set
  * Change this value to set a different default theme
  */
-export const DEFAULT_THEME = 'your-theme-name'; // Change from 'vercel' to your theme name
+export const DEFAULT_THEME = 'your-theme-name'; // Change from 'spark' to your theme name
 ```
 
 **Note:**
@@ -350,8 +345,7 @@ export const DEFAULT_THEME = 'your-theme-name'; // Change from 'vercel' to your 
 2. Open the theme selector in the UI
 3. Select your new theme
 4. Verify it works in both light and dark modes
-5. Test scaled variant by selecting "Your Theme Name (Scaled)"
-6. If you set it as default, clear your browser cookies and refresh to see it load automatically
+5. If you set it as default, clear your browser cookies and refresh to see it load automatically
 
 ## Quick Reference: File Locations
 
@@ -361,7 +355,7 @@ When adding a new theme, you'll work with these files in this order:
 2. ✅ `src/styles/theme.css` - Import your theme file
 3. ✅ `src/components/themes/theme.config.ts` - Add theme to `THEMES` array
 4. ⚠️ `src/components/themes/font.config.ts` - Add fonts only if needed
-5. ⚠️ `src/components/themes/active-theme.tsx` - Set as default only if desired
+5. ⚠️ `src/components/themes/theme.config.ts` - Set as default only if desired
 
 ## Required Tokens
 
@@ -396,7 +390,7 @@ These can be omitted if not needed:
 
 ## Example: Complete Theme
 
-See `src/styles/themes/claude.css` for a complete example with all tokens defined.
+See `src/styles/themes/spark.css` for a complete example with all tokens defined.
 
 ## Example: Minimal Theme
 
@@ -436,10 +430,6 @@ oklch(lightness chroma hue)
 --muted: oklch(0.5 0 0);
 ```
 
-## Scaled Variants
-
-All themes automatically support scaled variants. When a user selects "Theme Name (Scaled)", the `.theme-scaled` class is applied, which adjusts spacing and text sizes. No additional CSS is needed in your theme file.
-
 ## Best Practices
 
 1. **Use descriptive theme names**: Use kebab-case (e.g., `ocean-blue`, `forest-green`)
@@ -470,7 +460,7 @@ Clerk components read these tokens through the appearance in `src/components/lay
 ### Theme Not Appearing
 
 - Check that the file is imported in `src/styles/theme.css`
-- Verify the theme name matches in both CSS file and theme-selector.tsx
+- Verify the theme name matches in both the CSS file and theme.config.ts
 - Ensure the file is saved and the dev server has reloaded
 
 ### Colors Not Applying
@@ -487,7 +477,7 @@ Clerk components read these tokens through the appearance in `src/components/lay
 
 ## Setting a Default Theme
 
-By default, the application uses the `vercel` theme. To change the default theme that loads for new users:
+By default, the application uses the `spark` theme. To change the default theme that loads for new users:
 
 ### Change Default Theme Constant
 
@@ -573,40 +563,11 @@ export const fontVariables = cn(
 - **Automatic application**: Font variables are automatically applied to the body element via `layout.tsx`
 - **Available fonts**: Check [Next.js Font Optimization](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) for available Google Fonts
 
-### Example: Notebook Theme
-
-The `notebook` theme uses `Architects Daughter`:
-
-**In `font.config.ts`:**
-
-```typescript
-import { Architects_Daughter } from 'next/font/google';
-
-const fontArchitectsDaughter = Architects_Daughter({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-architects-daughter'
-});
-
-export const fontVariables = cn(
-  // ... other fonts
-  fontArchitectsDaughter.variable
-);
-```
-
-**In `notebook.css`:**
-
-```css
-[data-theme='notebook'] {
-  --font-sans: 'Architects Daughter', sans-serif;
-}
-```
-
 ## Reference Files
 
-- **Complete theme example**: `src/styles/themes/claude.css`
+- **Complete theme example**: `src/styles/themes/spark.css`
 - **Theme aggregator**: `src/styles/theme.css`
-- **Theme selector component**: `src/components/themes/theme-selector.tsx`
+- **Theme picker**: `src/features/settings/components/appearance-settings.tsx`
 - **Theme provider**: `src/components/themes/active-theme.tsx`
 - **Theme configuration** (includes default theme): `src/components/themes/theme.config.ts`
 - **Font configuration**: `src/components/themes/font.config.ts`

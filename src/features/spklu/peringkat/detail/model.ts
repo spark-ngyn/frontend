@@ -1,10 +1,10 @@
 // Derived numbers for the detail page. Everything comes from the candidate (capex, moderate
-// payback, plan, feeder), calibrated so Citraland Barat reproduces the Figma figures
-// (1.300 kWh/hari, Rp 126 jt/bln, margin Rp 58 jt, NPV Rp 1,8 M, IRR 24,8%).
-import { EXISTING_STATIONS, SAFE_LOAD_PCT, feederStatus } from '../../data/network';
-import { REGION_DATA } from '../../data/region-data';
-import { formatNumber } from '../../lib/format';
-import { at, distanceKm } from '../../lib/geo';
+// payback, plan, feeder) and the latest average price per kWh.
+import { UTILIZATION_LABEL } from '../../components/pins';
+import { getFeeder, type SparkData } from '../../lib/dataset';
+import { formatNumber, formatRupiahBillion } from '../../lib/format';
+import { distanceKm, nearestOnPolyline } from '../../lib/geo';
+import { SAFE_LOAD_PCT, feederStatus } from '../../lib/grid';
 import {
   INVEST_KEYS,
   INVEST_LABELS,
@@ -14,16 +14,13 @@ import {
 } from '../../lib/scoring';
 import type {
   Candidate,
-  Feeder,
+  GridStatus,
   InvestKey,
-  MapPoint,
   MarketKey,
   ScoredCandidate,
   Weights
 } from '../../types';
 
-/** Rp per kWh charged to users. */
-const TARIFF = 3230;
 /** Share of moderate revenue kept as margin at moderate usage. */
 const MARGIN_SHARE = 0.46;
 /** Margin per unit of revenue that scales with usage, and the fixed costs (share of moderate revenue). */
@@ -77,9 +74,10 @@ export function moderateRevenueMillion(c: Candidate) {
   return ((annualMargin / 12) * 1000) / MARGIN_SHARE;
 }
 
-export function scenarios(c: Candidate): ScenarioResult[] {
+/** @param tariffRp price per kWh charged to users. */
+export function scenarios(c: Candidate, tariffRp: number): ScenarioResult[] {
   const revenue = moderateRevenueMillion(c); // Rp jt / bulan at moderate usage
-  const moderateKwh = (revenue * 1e6) / (30 * TARIFF);
+  const moderateKwh = (revenue * 1e6) / (30 * tariffRp);
   return SCENARIOS.map(({ key, label, usage }) => {
     const monthly = revenue * (VARIABLE_MARGIN * usage - FIXED_COST);
     const annualMargin = (monthly * 12) / 1000;
@@ -138,46 +136,30 @@ function gcd(a: number, b: number): number {
 
 // ── Grid ────────────────────────────────────────────────────────────────────
 
-function hash(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
+/** What a cable to the feeder costs, Rp million per metre. */
+const CABLE_MILLION_PER_M = 2.5;
+/** Extra grid work next to the cable: a transformer, or a new substation bay. */
+const UPGRADE_MILLION: Record<GridStatus, number> = { ok: 0, warn: 450, critical: 1200 };
 
-export function gridFacts(c: Candidate, feeder: Feeder | undefined) {
-  const plan = planFacts(c);
-  const h = hash(c.id);
-  const fromEvidence = /JTM (\d+) m/.exec(c.evidence.grid);
-  const distanceM = fromEvidence
-    ? Number(fromEvidence[1])
-    : c.grid === 'ok'
-      ? 80 + (h % 8) * 20
-      : c.grid === 'warn'
-        ? 220 + (h % 8) * 30
-        : 600 + (h % 6) * 100;
-  const connectMillion =
-    roundTo(distanceM * 2.5, 10) + (c.grid === 'warn' ? 450 : c.grid === 'critical' ? 1200 : 0);
-  const outages =
-    (h % 2) + (c.grid === 'warn' ? 1 : c.grid === 'critical' ? 3 : 0) + (c.grid === 'ok' ? 1 : 0);
-  if (!feeder) return { distanceM, connectMillion, outages, feeder: null };
-  const nowPct = feeder.loadPct;
-  const addPct = (plan.loadMw / feeder.capacityMw) * 100;
-  const afterPct = nowPct + addPct;
+/** The site's feeder before and after the planned station; null when the feeder is unknown. */
+export function gridFacts(data: SparkData, c: Candidate) {
+  const feeder = getFeeder(data, c.feederId);
+  if (!feeder) return null;
+  const distanceM = roundTo(nearestOnPolyline(c.position, feeder.path).km * 1000, 10);
+  const addMw = planFacts(c).loadMw;
+  const addPct = (addMw / feeder.capacityMw) * 100;
+  const afterPct = feeder.loadPct + addPct;
   return {
+    name: feeder.name,
+    substation: feeder.substation,
     distanceM,
-    connectMillion,
-    outages,
-    feeder: {
-      name: feeder.name,
-      substation: feeder.substation,
-      nowPct,
-      addPct,
-      afterPct,
-      nowMw: (nowPct / 100) * feeder.capacityMw,
-      addMw: plan.loadMw,
-      safePct: SAFE_LOAD_PCT,
-      statusAfter: feederStatus(afterPct)
-    }
+    connectMillion: roundTo(distanceM * CABLE_MILLION_PER_M, 10) + UPGRADE_MILLION[c.grid],
+    nowPct: feeder.loadPct,
+    afterPct,
+    nowMw: (feeder.loadPct / 100) * feeder.capacityMw,
+    addMw,
+    safePct: SAFE_LOAD_PCT,
+    statusAfter: feederStatus(afterPct)
   };
 }
 
@@ -187,40 +169,18 @@ const REACH_KM = 3;
 /** Anything this close is the site itself (an existing station, or the mall the pin sits in). */
 const SAME_SITE_KM = 0.15;
 
-const PILOT_POIS: { name: string; position: MapPoint }[] = [
-  { name: 'Pakuwon Mall', position: at(-7.28906, 112.67561) },
-  { name: 'Lenmarc Mall', position: at(-7.2907, 112.6764) },
-  { name: 'Ciputra World', position: at(-7.293, 112.7198) },
-  { name: 'Stadion GBT', position: at(-7.2232, 112.6228) },
-  { name: 'G-Walk', position: at(-7.2879, 112.6554) },
-  { name: 'Universitas Ciputra', position: at(-7.2858, 112.6327) },
-  { name: 'kampus UNESA', position: at(-7.302, 112.6685) },
-  { name: 'Waduk Sepat', position: at(-7.3035, 112.6598) },
-  { name: 'Golf Citraland', position: at(-7.2925, 112.642) },
-  { name: 'Pasar Lakarsantri', position: at(-7.3058, 112.647) },
-  { name: 'Pasar Wiyung', position: at(-7.3098, 112.6912) },
-  { name: 'Terminal Tambak Osowilangun', position: at(-7.229, 112.66) },
-  { name: 'Gerbang tol Benowo', position: at(-7.2405, 112.638) },
-  { name: 'Pasar Asemrowo', position: at(-7.2421, 112.6893) },
-  { name: 'Ruko Darmo Permai', position: at(-7.285, 112.6935) },
-  { name: 'Kupang Indah', position: at(-7.2789, 112.7055) }
-];
-
-const POIS = [
-  ...PILOT_POIS,
-  ...REGION_DATA.flatMap((r) => r.pois.map((p) => ({ name: p.name, position: at(p.lat, p.lng) })))
-];
-
 /** "450 m" under 1 km, "1,4 km" above. */
 export function formatDistance(km: number) {
   return km < 1 ? `${formatNumber(Math.round(km * 100) * 10)} m` : `${formatNumber(km, 1)} km`;
 }
 
-export function reachFacts(c: Candidate) {
-  const stations = EXISTING_STATIONS.map((s) => ({ ...s, km: distanceKm(s.position, c.position) }))
+export function reachFacts(data: SparkData, c: Candidate) {
+  const stations = data.stations
+    .map((s) => ({ ...s, km: distanceKm(s.position, c.position) }))
     .filter((s) => s.km > SAME_SITE_KM && s.km <= REACH_KM)
     .toSorted((a, b) => a.km - b.km);
-  const places = POIS.map((p) => ({ name: p.name, km: distanceKm(p.position, c.position) }))
+  const places = data.pois
+    .map((p) => ({ name: p.name, km: distanceKm(p.position, c.position) }))
     .filter((p) => p.km > SAME_SITE_KM)
     .toSorted((a, b) => a.km - b.km)
     .slice(0, 3);
@@ -239,7 +199,34 @@ export interface IndicatorRow {
   evidence: string;
 }
 
-export function indicatorRows(c: Candidate, weights: Weights) {
+/** One line per indicator with the figure behind it, all from the dataset. */
+function evidence(data: SparkData, c: Candidate): Record<MarketKey | InvestKey, string> {
+  const { stations, places } = reachFacts(data, c);
+  const [nearest] = stations;
+  const [place] = places;
+  const queue = Math.max(0, ...stations.map((s) => s.queuePct));
+  const feeder = getFeeder(data, c.feederId);
+  return {
+    demand: `${formatNumber(c.evWithin10Min)} mobil listrik dalam 10 menit berkendara`,
+    gap: nearest
+      ? `SPKLU terdekat ${formatDistance(nearest.km)}, ${UTILIZATION_LABEL[nearest.utilization].toLowerCase()}`
+      : `Belum ada SPKLU lain dalam ${REACH_KM} km`,
+    access: place ? `${place.name} berjarak ${formatDistance(place.km)}` : c.district,
+    queue:
+      queue > 0
+        ? `Antrean SPKLU sekitar sampai ${queue}% jam operasi`
+        : 'Jarang ada antrean di SPKLU sekitar',
+    economics: `Modal ${formatRupiahBillion(c.capexBillion)}, kembali ±${formatNumber(c.paybackYears, 1)} tahun`,
+    grid: feeder
+      ? `Penyulang ${feeder.name}, beban ${feeder.loadPct}%`
+      : 'Penyulang belum terpetakan',
+    land: `Butuh lahan ±${formatNumber(c.plan.landM2)} m²`,
+    partner: 'Penilaian awal, pastikan ke pemilik lahan'
+  };
+}
+
+export function indicatorRows(data: SparkData, c: Candidate, weights: Weights) {
+  const notes = evidence(data, c);
   const mTotal = MARKET_KEYS.reduce((s, k) => s + weights.market[k], 0) || 1;
   const iTotal = INVEST_KEYS.reduce((s, k) => s + weights.invest[k], 0) || 1;
   const market: IndicatorRow[] = MARKET_KEYS.map((k) => ({
@@ -248,7 +235,7 @@ export function indicatorRows(c: Candidate, weights: Weights) {
     label: MARKET_LABELS[k],
     value: c.market[k],
     weightPct: Math.round((weights.market[k] / mTotal) * 100),
-    evidence: c.evidence[k]
+    evidence: notes[k]
   }));
   const invest: IndicatorRow[] = INVEST_KEYS.map((k) => ({
     key: k,
@@ -256,7 +243,7 @@ export function indicatorRows(c: Candidate, weights: Weights) {
     label: INVEST_LABELS[k],
     value: c.invest[k],
     weightPct: Math.round((weights.invest[k] / iTotal) * 100),
-    evidence: c.evidence[k]
+    evidence: notes[k]
   }));
   return { market, invest };
 }
@@ -284,8 +271,8 @@ const IMPROVE_ACTION: Record<MarketKey | InvestKey, string> = {
 };
 
 /** Strongest indicator, and the weakest one with the score it would reach at 5/5. */
-export function strengths(c: ScoredCandidate, weights: Weights) {
-  const { market, invest } = indicatorRows(c, weights);
+export function strengths(data: SparkData, c: ScoredCandidate, weights: Weights) {
+  const { market, invest } = indicatorRows(data, c, weights);
   const rows = [...market, ...invest];
   const strongest = rows.toSorted((a, b) => b.value - a.value || b.weightPct - a.weightPct)[0];
   const weakest = rows.toSorted((a, b) => a.value - b.value || b.weightPct - a.weightPct)[0];

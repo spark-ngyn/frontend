@@ -6,6 +6,14 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BASEMAP, MapCanvas, MapMarker, type MapHandle } from '../components/map-canvas';
 import type { MapGuide } from '../components/map-guide';
+import { feedersIn } from '../lib/dataset';
+import { formatPercent } from '../lib/format';
+import { kmToPx } from '../lib/geo';
+import { feederStatus } from '../lib/grid';
+import type { Bounds } from '../lib/region';
+import { useSpark } from '../store';
+import type { Feeder, GridStatus, MapPoint, Region, Substation } from '../types';
+import { STATUS_META } from './lib';
 
 const GUIDE = {
   id: 'jaringan',
@@ -20,19 +28,12 @@ const GUIDE = {
     }
   ]
 } satisfies MapGuide;
-import { FEEDERS, SUBSTATIONS, feedersIn, feederStatus, substationsIn } from '../data/network';
-import { getRegion } from '../data/regions';
-import { formatPercent } from '../lib/format';
-import { kmToPx } from '../lib/geo';
-import type { Feeder, GridStatus, MapPoint } from '../types';
-import { STATUS_META } from './lib';
 
-type Box = { x0: number; y0: number; x1: number; y1: number };
 type Side = 'left' | 'right' | 'above' | 'below';
 
 const pointsOf = (f: Feeder) => f.path.map((p) => `${p.x},${p.y}`).join(' ');
 
-function boxOf(points: MapPoint[]): Box {
+function boxOf(points: MapPoint[]): Bounds {
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
@@ -45,18 +46,14 @@ const LEGEND_PAD = 128;
 const FLY_PAD = 96;
 
 /** Labels sit beside the route end, on the side away from the feeder's substation. */
-const LABEL_SIDE: Record<string, Side> = Object.fromEntries(
-  FEEDERS.map((f) => {
-    const from =
-      SUBSTATIONS.find((s) => s.region === f.region && s.name === f.substation)?.position ??
-      f.path[0];
-    const dx = f.labelAt.x - from.x;
-    const dy = f.labelAt.y - from.y;
-    const side: Side =
-      Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'above' : 'below';
-    return [f.id, side];
-  })
-);
+function labelSide(f: Feeder, substations: Substation[]): Side {
+  const from = substations.find((s) => s.name === f.substation)?.position ?? f.path[0];
+  const dx = f.labelAt.x - from.x;
+  const dy = f.labelAt.y - from.y;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'above' : 'below';
+}
+
 const LABEL_SHIFT: Record<Side, string> = {
   left: '-translate-x-[calc(50%+8px)]',
   right: 'translate-x-[calc(50%+8px)]',
@@ -65,12 +62,11 @@ const LABEL_SHIFT: Record<Side, string> = {
 };
 
 /** Rough label size in screen px (dot + name + percentage), to keep labels inside the view. */
-function labelBox(f: Feeder, zoom: number): Box {
+function labelBox(f: Feeder, side: Side, zoom: number): Bounds {
   const w = 52 + f.name.length * 7;
   const h = 24;
   const gap = 8;
   const { x, y } = f.labelAt;
-  const side = LABEL_SIDE[f.id];
   const [dx0, dx1] =
     side === 'left' ? [-w - gap, 0] : side === 'right' ? [0, w + gap] : [-w / 2, w / 2];
   const [dy0, dy1] =
@@ -79,12 +75,8 @@ function labelBox(f: Feeder, zoom: number): Box {
 }
 
 /** Opening view: every feeder, substation and label in a w × h map. */
-function fitView(w: number, h: number, region: string) {
-  const feeders = feedersIn(region);
-  const network = boxOf([
-    ...feeders.flatMap((f) => f.path),
-    ...substationsIn(region).map((s) => s.position)
-  ]);
+function fitView(w: number, h: number, feeders: Feeder[], substations: Substation[]) {
+  const network = boxOf([...feeders.flatMap((f) => f.path), ...substations.map((s) => s.position)]);
   let box = network;
   let zoom = 1;
   // Label size depends on zoom and zoom on the box: a few rounds settle it.
@@ -94,7 +86,7 @@ function fitView(w: number, h: number, region: string) {
       (h - 2 * FIT_PAD - LEGEND_PAD) / (box.y1 - box.y0)
     );
     box = feeders
-      .map((f) => labelBox(f, zoom))
+      .map((f) => labelBox(f, labelSide(f, substations), zoom))
       .reduce(
         (b, l) => ({
           x0: Math.min(b.x0, l.x0),
@@ -113,32 +105,38 @@ const TRAFO_STEP = kmToPx(0.8);
 /** Closer than this (≈75 m) to a dot already placed: a shared trunk road, draw it once. */
 const TRAFO_MERGE = kmToPx(0.075);
 
-/** Trafo distribusi every ~0,8 km along each feeder, stopping short of the label at its end. */
-const TRAFOS = FEEDERS.reduce<{ key: string; feeder: Feeder; at: MapPoint }[]>((out, f) => {
-  const segments = f.path.slice(1).map((b, i) => {
-    const a = f.path[i];
-    return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) };
-  });
-  const total = segments.reduce((sum, s) => sum + s.len, 0);
-  let walked = 0;
-  let next = TRAFO_STEP;
-  for (const { a, b, len } of segments) {
-    while (next <= walked + len && next <= total - TRAFO_STEP / 2) {
-      const t = (next - walked) / len;
-      const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      if (!out.some((o) => Math.hypot(o.at.x - at.x, o.at.y - at.y) < TRAFO_MERGE)) {
-        out.push({ key: `${f.id}-${Math.round(next)}`, feeder: f, at });
+/**
+ * Distribution transformers every ~0,8 km along each feeder, stopping short of the label at its
+ * end. Typical spacing, not surveyed positions: the legend says so.
+ */
+function placeTrafos(feeders: Feeder[]) {
+  const out: { key: string; feeder: Feeder; at: MapPoint }[] = [];
+  for (const f of feeders) {
+    const segments = f.path.slice(1).map((b, i) => {
+      const a = f.path[i];
+      return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) };
+    });
+    const total = segments.reduce((sum, s) => sum + s.len, 0);
+    let walked = 0;
+    let next = TRAFO_STEP;
+    for (const { a, b, len } of segments) {
+      while (next <= walked + len && next <= total - TRAFO_STEP / 2) {
+        const t = (next - walked) / len;
+        const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        if (!out.some((o) => Math.hypot(o.at.x - at.x, o.at.y - at.y) < TRAFO_MERGE)) {
+          out.push({ key: `${f.id}-${Math.round(next)}`, feeder: f, at });
+        }
+        next += TRAFO_STEP;
       }
-      next += TRAFO_STEP;
+      walked += len;
     }
-    walked += len;
   }
   return out;
-}, []);
+}
 
 interface NetworkMapProps {
   /** UP3 area whose network opens in view. */
-  region: string;
+  region: Region;
   selectedId: string;
   onSelect: (id: string) => void;
   filter: GridStatus | null;
@@ -147,9 +145,13 @@ interface NetworkMapProps {
 
 /** Peta jaringan: feeders coloured by load, clickable; the selected one shows a current flow. */
 export function NetworkMap({ region, selectedId, onSelect, filter, className }: NetworkMapProps) {
-  const feeders = useMemo(() => feedersIn(region), [region]);
-  const substations = useMemo(() => substationsIn(region), [region]);
-  const areaTrafos = useMemo(() => TRAFOS.filter((t) => t.feeder.region === region), [region]);
+  const { data } = useSpark();
+  const feeders = useMemo(() => feedersIn(data, region.id), [data, region.id]);
+  const substations = useMemo(
+    () => data.substations.filter((s) => s.region === region.id),
+    [data, region.id]
+  );
+  const trafos = useMemo(() => placeTrafos(feeders), [feeders]);
   const mapRef = useRef<MapHandle>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const shownId = useRef(selectedId);
@@ -160,7 +162,7 @@ export function NetworkMap({ region, selectedId, onSelect, filter, className }: 
   const measure = (node: HTMLDivElement | null) => {
     boxRef.current = node;
     if (node && !view && node.clientWidth > 0)
-      setView(fitView(node.clientWidth, node.clientHeight, region));
+      setView(fitView(node.clientWidth, node.clientHeight, feeders, substations));
   };
 
   // Fly to the selected feeder only when it changes: the design opens on the whole network.
@@ -197,7 +199,7 @@ export function NetworkMap({ region, selectedId, onSelect, filter, className }: 
           initialView={view}
           minZoom={Math.min(0.6, view.zoom)}
           maxZoom={4}
-          ariaLabel={`Peta jaringan penyulang ${getRegion(region).unit}`}
+          ariaLabel={`Peta jaringan penyulang ${region.unit}`}
           guide={GUIDE}
           className='size-full'
           overlay={<Legend />}
@@ -263,7 +265,7 @@ export function NetworkMap({ region, selectedId, onSelect, filter, className }: 
             })}
           </svg>
 
-          {areaTrafos.map(({ key, feeder, at }) => (
+          {trafos.map(({ key, feeder, at }) => (
             <MapMarker key={key} at={at} interactive={false}>
               <span
                 aria-hidden
@@ -303,7 +305,7 @@ export function NetworkMap({ region, selectedId, onSelect, filter, className }: 
                   onClick={() => onSelect(f.id)}
                   className={cn(
                     'bg-card flex items-center gap-[5px] rounded-md py-[3px] pr-[7px] pl-1.5 text-xs leading-4 font-semibold whitespace-nowrap shadow-xs transition-[opacity,border-color] duration-200 ease-(--ease-out)',
-                    LABEL_SHIFT[LABEL_SIDE[f.id]],
+                    LABEL_SHIFT[labelSide(f, substations)],
                     selected
                       ? 'border-text-primary border-[1.5px]'
                       : 'border-border-default hover:border-border-strong border',
@@ -350,7 +352,9 @@ function Legend() {
           aria-hidden
           className='bg-card border-text-secondary size-2 rounded-[1.5px] border-[1.5px]'
         />
-        <span className='text-text-secondary text-xs leading-4'>Trafo distribusi</span>
+        <span className='text-text-secondary text-xs leading-4'>
+          Trafo distribusi (perkiraan letak)
+        </span>
       </div>
     </div>
   );

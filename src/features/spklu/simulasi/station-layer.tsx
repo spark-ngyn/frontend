@@ -13,7 +13,8 @@ import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { BASEMAP, MapMarker, useMapScale } from '../components/map-canvas';
 import { PinCandidate } from '../components/pins';
-import { FEEDERS } from '../data/network';
+import { getFeeder } from '../lib/dataset';
+import { useSpark } from '../store';
 import type { MapPoint } from '../types';
 import { isochrones, type Isochrone } from './isochrones';
 import { STATION_TYPES, clampToBounds, formatMeters, placeOf } from './model';
@@ -48,6 +49,7 @@ export function StationLayer() {
     removeStation,
     bounds
   } = useSimulasi();
+  const { data } = useSpark();
   const reduce = useReducedMotion();
   const scale = useMapScale();
   const inverse = useTransform(scale, (k) => 1 / k);
@@ -80,7 +82,10 @@ export function StationLayer() {
   };
   const [focused, setFocused] = useState(false);
   const [intro, setIntro] = useState(true);
-  const rings = useMemo(() => isochrones(effective.position), [effective.position]);
+  const rings = useMemo(
+    () => isochrones(data.roads, effective.position),
+    [data.roads, effective.position]
+  );
 
   // The tooltip introduces the gesture for a few seconds, then shows on hover/focus/drag only.
   // The pin also hops twice at the start, so it reads as something that can be picked up.
@@ -168,8 +173,8 @@ export function StationLayer() {
       if (reduce) lift.set(1);
       else animate(lift, 1, { duration: 0.15, ease: [0.23, 1, 0.32, 1] });
     }
-    x.set(damp(d.originX + dx, bounds.minX, bounds.maxX));
-    y.set(damp(d.originY + dy, bounds.minY, bounds.maxY));
+    x.set(damp(d.originX + dx, bounds.x0, bounds.x1));
+    y.set(damp(d.originY + dy, bounds.y0, bounds.y1));
     scheduleLive();
   };
 
@@ -193,7 +198,10 @@ export function StationLayer() {
     }
     setDragging(false);
     setLivePosition(null);
-    commit({ ...scenario, position: target }, `setelah SPKLU digeser ke ${placeOf(target).label}`);
+    commit(
+      { ...scenario, position: target },
+      `setelah SPKLU digeser ke ${placeOf(data, target).label}`
+    );
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -216,16 +224,20 @@ export function StationLayer() {
       { x: scenario.position.x + dv.x, y: scenario.position.y + dv.y },
       bounds
     );
-    commit({ ...scenario, position: target }, `setelah SPKLU digeser ke ${placeOf(target).label}`, {
-      coalesce: 'key-move',
-      source: 'keyboard'
-    });
+    commit(
+      { ...scenario, position: target },
+      `setelah SPKLU digeser ke ${placeOf(data, target).label}`,
+      {
+        coalesce: 'key-move',
+        source: 'keyboard'
+      }
+    );
   };
 
   const meta = STATION_TYPES[scenario.type];
   const showTip = intro || hover || focused || dragging;
   const showRemove = (intro || hover || focused) && !dragging;
-  const feeder = FEEDERS.find((f) => f.id === result.feeder.id);
+  const feeder = getFeeder(data, result.feeder.id);
   const feederTone =
     result.feeder.status === 'ok'
       ? 'var(--status-ok)'

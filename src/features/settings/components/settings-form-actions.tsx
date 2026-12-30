@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useFormContext } from '@/lib/form-context';
 
 /** Save + discard for a settings form. Render inside `form.AppForm`. */
-export function SettingsFormActions({ label = 'Save changes' }: { label?: string }) {
+export function SettingsFormActions({ label = 'Simpan perubahan' }: { label?: string }) {
   const form = useFormContext();
 
   return (
@@ -15,7 +15,7 @@ export function SettingsFormActions({ label = 'Save changes' }: { label?: string
           <SubmitButton disabled={!isDirty}>{label}</SubmitButton>
           {isDirty && (
             <Button type='button' variant='ghost' onClick={() => form.reset()}>
-              Discard
+              Batalkan
             </Button>
           )}
         </div>

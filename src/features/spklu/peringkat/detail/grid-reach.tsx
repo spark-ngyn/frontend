@@ -2,8 +2,8 @@ import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { GRID_META, GridBadge } from '../../components/badges';
 import { UTILIZATION_LABEL } from '../../components/pins';
-import { getFeeder } from '../../data/network';
 import { formatNumber, formatRupiahBillion } from '../../lib/format';
+import { useSpark } from '../../store';
 import type { Candidate } from '../../types';
 import { formatDistance, gridFacts, reachFacts } from './model';
 
@@ -16,8 +16,8 @@ const ADD_FILL = {
 const scale = (pct: number) => Math.max(0, Math.min(100, pct)) / 100;
 
 export function GridReadiness({ candidate }: { candidate: Candidate }) {
-  const facts = gridFacts(candidate, getFeeder(candidate.feederId));
-  const f = facts.feeder;
+  const { data } = useSpark();
+  const f = gridFacts(data, candidate);
   const fill = f ? GRID_META[f.statusAfter].fill : 'bg-primary';
 
   return (
@@ -87,33 +87,35 @@ export function GridReadiness({ candidate }: { candidate: Candidate }) {
         </div>
       )}
 
-      <dl className='bg-bg-ground grid grid-cols-3 rounded-xl px-3.5 py-3'>
-        {[
-          { label: 'Jarak ke jaringan TM', value: `${formatNumber(facts.distanceM)} m` },
-          {
-            label: 'Biaya sambung',
-            value:
-              facts.connectMillion >= 1000
-                ? formatRupiahBillion(facts.connectMillion / 1000)
-                : `Rp ${formatNumber(facts.connectMillion)} jt`
-          },
-          { label: 'Gangguan 12 bulan', value: `${facts.outages} kali` }
-        ].map((s) => (
-          <div
-            key={s.label}
-            className='border-border-default flex min-w-0 flex-col gap-0.5 px-3 first:pl-0 not-first:border-l'
-          >
-            <dt className='text-text-secondary text-xs leading-4'>{s.label}</dt>
-            <dd className='text-text-primary text-sm leading-5 font-semibold'>{s.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {f && (
+        <dl className='bg-bg-ground grid grid-cols-2 rounded-xl px-3.5 py-3'>
+          {[
+            { label: 'Jarak ke penyulang', value: `${formatNumber(f.distanceM)} m` },
+            {
+              label: 'Perkiraan biaya sambung',
+              value:
+                f.connectMillion >= 1000
+                  ? formatRupiahBillion(f.connectMillion / 1000)
+                  : `Rp ${formatNumber(f.connectMillion)} jt`
+            }
+          ].map((s) => (
+            <div
+              key={s.label}
+              className='border-border-default flex min-w-0 flex-col gap-0.5 px-3 first:pl-0 not-first:border-l'
+            >
+              <dt className='text-text-secondary text-xs leading-4'>{s.label}</dt>
+              <dd className='text-text-primary text-sm leading-5 font-semibold'>{s.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }
 
 export function Reach({ candidate }: { candidate: Candidate }) {
-  const { stations, places, reachKm } = reachFacts(candidate);
+  const { data } = useSpark();
+  const { stations, places, reachKm } = reachFacts(data, candidate);
   const [first, ...rest] = stations;
   const stationText = first
     ? `${stations.length} · ${first.name} (${formatDistance(first.km)} · ${first.machines} mesin, ${UTILIZATION_LABEL[first.utilization].toLowerCase()})${
@@ -125,7 +127,7 @@ export function Reach({ candidate }: { candidate: Candidate }) {
     {
       icon: <Icons.car className='size-[18px]' />,
       tone: 'bg-brand-blue-50 text-brand-blue-600',
-      label: 'Mobil listrik terdaftar',
+      label: 'Mobil listrik (perkiraan)',
       value: `${formatNumber(candidate.evWithin10Min)} kendaraan`
     },
     {

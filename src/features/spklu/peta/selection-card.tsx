@@ -10,13 +10,21 @@ import Link from 'next/link';
 import { AnimatedNumber } from '../components/animated-number';
 import { RecBadge } from '../components/badges';
 import { UTILIZATION_LABEL } from '../components/pins';
-import { EXISTING_STATIONS, feederStatus, getFeeder } from '../data/network';
+import { getFeeder, type SparkData } from '../lib/dataset';
+import type { Hex } from '../lib/demand-grid';
 import { formatNumber } from '../lib/format';
-import { regionAt } from '../data/regions';
 import { distanceKm } from '../lib/geo';
+import { feederStatus } from '../lib/grid';
+import { regionAt } from '../lib/region';
 import { useSpark } from '../store';
-import type { ExistingStation, Recommendation, ScoredCandidate, Utilization } from '../types';
-import { DEMAND_LABEL, HEXES, REACH_RINGS, type Hex } from './data';
+import type {
+  ExistingStation,
+  MapPoint,
+  Recommendation,
+  ScoredCandidate,
+  Utilization
+} from '../types';
+import { DEMAND_LABEL, REACH_RINGS } from './data';
 
 export type Selection =
   | { kind: 'candidate'; candidate: ScoredCandidate }
@@ -65,10 +73,17 @@ function km(value: number) {
   return `${formatNumber(value, 1)} km`;
 }
 
-function nearestStation(c: ScoredCandidate) {
-  return EXISTING_STATIONS.filter((s) => s.id !== c.id)
-    .map((s) => ({ s, d: distanceKm(s.position, c.position) }))
-    .toSorted((a, b) => a.d - b.d)[0];
+/** Items by distance from a point, nearest first. */
+function byDistance<T extends { position: MapPoint }>(items: T[], from: MapPoint) {
+  return items
+    .map((item) => ({ item, km: distanceKm(item.position, from) }))
+    .toSorted((a, b) => a.km - b.km);
+}
+
+/** Cars in the demand grid within a 10-minute drive; null where there is no grid. */
+function evWithin10Min(data: SparkData, p: MapPoint) {
+  const near = data.grid.hexes.filter((h) => Math.hypot(h.x - p.x, h.y - p.y) <= REACH_RINGS[1].r);
+  return near.length > 0 ? near.reduce((sum, h) => sum + h.ev, 0) : null;
 }
 
 /** "Kawasan Citraland Barat", but street and SPKLU names stay as they are. */
@@ -76,13 +91,13 @@ function siteTitle(c: ScoredCandidate) {
   return /^(Jl\.|SPKLU)/.test(c.name) ? c.name : `Kawasan ${c.name}`;
 }
 
-function gridReason(c: ScoredCandidate) {
-  const feeder = getFeeder(c.feederId);
+function gridReason(data: SparkData, c: ScoredCandidate) {
+  const feeder = getFeeder(data, c.feederId);
   if (!feeder) return 'Data penyulang belum tersedia';
   const status = feederStatus(feeder.loadPct);
   const state =
     status === 'ok' ? 'masih longgar' : status === 'warn' ? 'mendekati batas' : 'sudah penuh';
-  return `Trafo terdekat ${state}, beban ${feeder.loadPct}%`;
+  return `Penyulang terdekat ${state}, beban ${feeder.loadPct}%`;
 }
 
 interface SelectionCardProps {
@@ -185,7 +200,11 @@ function CandidateBody({
   candidate: ScoredCandidate;
   onClose: () => void;
 }) {
-  const near = nearestStation(c);
+  const { data } = useSpark();
+  const [near] = byDistance(
+    data.stations.filter((s) => s.id !== c.id),
+    c.position
+  );
   return (
     <>
       <CardHeader
@@ -216,11 +235,11 @@ function CandidateBody({
           </Reason>
           {near && (
             <Reason icon={<Icons.plug />}>
-              SPKLU terdekat {km(near.d)} ({near.s.name},{' '}
-              {UTILIZATION_LABEL[near.s.utilization].toLowerCase()})
+              SPKLU terdekat {km(near.km)} ({near.item.name},{' '}
+              {UTILIZATION_LABEL[near.item.utilization].toLowerCase()})
             </Reason>
           )}
-          <Reason icon={<Icons.zap />}>{gridReason(c)}</Reason>
+          <Reason icon={<Icons.zap />}>{gridReason(data, c)}</Reason>
         </ul>
       </div>
       <p className='bg-brand-blue-50 text-brand-blue-700 rounded-[10px] px-2.5 py-2 text-xs leading-4 font-semibold'>
@@ -264,19 +283,15 @@ function StationBody({
   onClose: () => void;
   onSelectCandidate: (candidate: ScoredCandidate) => void;
 }) {
-  const { openArea } = useSpark();
+  const { data, openArea } = useSpark();
   /** Feeder data exists only for UP3 areas with detail data. */
-  const gridArea = regionAt(s.position);
+  const gridArea = regionAt(data.regions, s.position);
   const tone = UTIL_CHIP[s.utilization];
-  const tenMin = REACH_RINGS[1].r;
-  const near = HEXES.filter((h) => Math.hypot(h.x - s.position.x, h.y - s.position.y) <= tenMin);
-  // The demand grid only covers UP3 areas with detail data; elsewhere there is no count to show
-  const evNearby = near.length > 0 ? near.reduce((sum, h) => sum + h.ev, 0) : null;
-  const nearest = candidates
-    .filter((c) => c.id !== s.id)
-    .map((c) => ({ c, d: distanceKm(c.position, s.position) }))
-    .filter(({ d }) => d <= NEAR_CANDIDATE_KM)
-    .toSorted((a, b) => a.d - b.d)[0];
+  const evNearby = evWithin10Min(data, s.position);
+  const nearest = byDistance(
+    candidates.filter((c) => c.id !== s.id),
+    s.position
+  ).find((c) => c.km <= NEAR_CANDIDATE_KM);
 
   return (
     <>
@@ -321,7 +336,7 @@ function StationBody({
           )}
           {nearest && (
             <Reason icon={<Icons.pinPlus />}>
-              Kandidat terdekat: {nearest.c.name} ({km(nearest.d)}, skor {nearest.c.score})
+              Kandidat terdekat: {nearest.item.name} ({km(nearest.km)}, skor {nearest.item.score})
             </Reason>
           )}
         </ul>
@@ -352,7 +367,7 @@ function StationBody({
             type='button'
             variant='outline'
             className={OUTLINE}
-            onClick={() => onSelectCandidate(nearest.c)}
+            onClick={() => onSelectCandidate(nearest.item)}
           >
             Kandidat terdekat
           </Button>
@@ -383,20 +398,13 @@ function HexBody({
   onClose: () => void;
   onSelectCandidate: (candidate: ScoredCandidate) => void;
 }) {
+  const { data } = useSpark();
   const growth = hex.ev - hex.prevEv;
   const growthPct = Math.round((growth / Math.max(1, hex.prevEv)) * 100);
   const topPct = Math.max(1, Math.round((hex.rank / hex.of) * 100));
-  const station = EXISTING_STATIONS.map((s) => ({ s, d: distanceKm(s.position, hex) })).toSorted(
-    (a, b) => a.d - b.d
-  )[0];
-  const candidate = candidates
-    .map((c) => ({ c, d: distanceKm(c.position, hex) }))
-    .toSorted((a, b) => a.d - b.d)[0];
-  const tenMin = REACH_RINGS[1].r;
-  const evNearby = HEXES.filter((h) => Math.hypot(h.x - hex.x, h.y - hex.y) <= tenMin).reduce(
-    (sum, h) => sum + h.ev,
-    0
-  );
+  const [station] = byDistance(data.stations, hex);
+  const [candidate] = byDistance(candidates, hex);
+  const evNearby = evWithin10Min(data, hex) ?? hex.ev;
 
   return (
     <>
@@ -421,8 +429,8 @@ function HexBody({
               : 'bg-rec-explore-bg text-rec-explore-text'
           )}
         >
-          {growth > 0 ? `▲ ${growthPct}%` : 'Tetap'}
-          <span className='font-normal'>vs Okt</span>
+          {growth === 0 ? 'Tetap' : `${growth > 0 ? '▲' : '▼'} ${Math.abs(growthPct)}%`}
+          <span className='font-normal'>vs {data.prevMonth}</span>
         </span>
       </div>
       <div className='flex flex-col gap-1.5'>
@@ -448,29 +456,34 @@ function HexBody({
         </Reason>
         {station && (
           <Reason icon={<Icons.plug />}>
-            SPKLU terdekat {km(station.d)} ({station.s.name},{' '}
-            {UTILIZATION_LABEL[station.s.utilization].toLowerCase()})
+            SPKLU terdekat {km(station.km)} ({station.item.name},{' '}
+            {UTILIZATION_LABEL[station.item.utilization].toLowerCase()})
           </Reason>
         )}
         {candidate && (
           <Reason icon={<Icons.pinPlus />}>
-            Kandidat terdekat: {candidate.c.name} ({km(candidate.d)}, skor {candidate.c.score})
+            Kandidat terdekat: {candidate.item.name} ({km(candidate.km)}, skor{' '}
+            {candidate.item.score})
           </Reason>
         )}
       </ul>
       {station && (
         <p className='bg-brand-blue-50 text-brand-blue-700 rounded-[10px] px-2.5 py-2 text-xs leading-4 font-semibold'>
-          {hexAdvice(hex, station.d)}
+          {hexAdvice(hex, station.km)}
         </p>
       )}
       {candidate && (
         <div className={ACTIONS}>
-          <Button type='button' className={PRIMARY} onClick={() => onSelectCandidate(candidate.c)}>
+          <Button
+            type='button'
+            className={PRIMARY}
+            onClick={() => onSelectCandidate(candidate.item)}
+          >
             Kandidat terdekat
             <Icons.arrowRight />
           </Button>
           <Link
-            href={`/dashboard/simulasi?kandidat=${candidate.c.id}`}
+            href={`/dashboard/simulasi?kandidat=${candidate.item.id}`}
             className={cn(buttonVariants({ variant: 'outline' }), OUTLINE)}
           >
             Simulasikan

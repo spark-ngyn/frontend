@@ -22,7 +22,7 @@ const HIGHLIGHTS = [
 export default async function LoginPage({
   searchParams
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const { next } = await searchParams;
 
@@ -52,10 +52,6 @@ export default async function LoginPage({
       {/* HP: with an error message the sheet rises 22 px so Masuk stays on screen (Figma "salah sandi") */}
       <header className='flex h-[320px] shrink-0 items-end px-4 pb-10 max-lg:group-has-[[role=alert]]/login:h-[298px] lg:absolute lg:inset-x-0 lg:top-0 lg:h-auto lg:items-start lg:justify-between lg:px-12 lg:pt-7 lg:pb-0'>
         <Brand />
-        <p className='bg-chip-dark text-text-on-dark hidden items-center gap-2 rounded-full border border-white/15 px-3 py-[7px] text-xs leading-4 font-semibold shadow-[0_6px_16px_rgb(0_0_0/0.3)] backdrop-blur-[4px] lg:mt-4 lg:flex'>
-          <span aria-hidden className='bg-status-ok size-2 rounded-full' />
-          Data per 30 Nov 2026
-        </p>
       </header>
 
       {/* ---------- content ---------- */}
@@ -87,12 +83,12 @@ export default async function LoginPage({
                   Gunakan akun PLN Anda.
                 </p>
               </div>
-              <LoginForm next={next} />
+              <LoginForm next={typeof next === 'string' ? next : undefined} />
             </div>
           </section>
           {/* Centred under the card, on the bottom edge */}
           <p className='text-text-on-dark-muted absolute bottom-5 hidden w-[440px] text-center text-xs leading-4 lg:right-14 lg:block xl:right-20'>
-            © 2026 PLN · Versi 1.0
+            © {new Date().getFullYear()} PLN
           </p>
         </div>
       </div>

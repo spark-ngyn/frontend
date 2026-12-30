@@ -4,19 +4,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import { RecBadge, REC_META } from '../components/badges';
-import {
-  JAVA_MAP,
-  PRIORITY_AREAS,
-  PROVINCES,
-  carsPerUnit,
-  getProvince,
-  projectJava,
-  type PriorityArea,
-  type Province
-} from '../data/java';
+import { carsPerUnit, provinceName } from '../lib/dataset';
 import { formatNumber } from '../lib/format';
-import type { Recommendation } from '../types';
-import { PRIORITY_RANK, REC_HINT, REGION_FILL } from './data';
+import { useSpark } from '../store';
+import type { PriorityArea, Province, Recommendation } from '../types';
+import { REC_HINT, REGION_FILL, priorityRank } from './data';
+import { JAVA_MAP, projectJava } from './java-map';
 import { PROVINCE_PATHS } from './region-paths';
 
 const { width: W, height: H } = JAVA_MAP;
@@ -32,8 +25,8 @@ const REC_TEXT: Record<Recommendation, string> = {
   explore: 'text-rec-explore-text'
 };
 const SEA_LABELS = [
-  { text: 'Laut Jawa', at: projectJava([110.4, -6.05]) },
-  { text: 'Samudra Hindia', at: projectJava([107.3, -8.4]) }
+  { text: 'Laut Jawa', at: projectJava([-6.05, 110.4]) },
+  { text: 'Samudra Hindia', at: projectJava([-8.4, 107.3]) }
 ];
 
 interface PriorityMapProps {
@@ -45,10 +38,7 @@ interface PriorityMapProps {
   onSelect: (id: string | null) => void;
 }
 
-const areaOf = (id: string | null) => PRIORITY_AREAS.find((a) => a.id === id);
-const provinceOf = (id: string | null) => PROVINCES.find((p) => p.id === id);
-
-/** Choropleth of Java's provinces by main recommendation, with the five priority kab/kota. */
+/** Choropleth of Java's provinces by main recommendation, with the priority kab/kota. */
 export function PriorityMap({
   selectedId,
   hoveredId,
@@ -56,6 +46,10 @@ export function PriorityMap({
   onHover,
   onSelect
 }: PriorityMapProps) {
+  const { data } = useSpark();
+  const { provinces, priorityAreas } = data;
+  const areaOf = (id: string | null) => priorityAreas.find((a) => a.id === id);
+  const provinceOf = (id: string | null) => provinces.find((p) => p.id === id);
   const focus = provinceOf(selectedId)?.id ?? areaOf(selectedId)?.province ?? null;
   const hoveredProvince = provinceOf(hoveredId);
   const hoveredArea = areaOf(hoveredId);
@@ -75,13 +69,13 @@ export function PriorityMap({
         aria-label='Peta provinsi di Pulau Jawa berwarna menurut rekomendasi'
       >
         <g pointerEvents='none' fill='var(--card)' stroke='var(--border-default)'>
-          {PROVINCES.map((p) => (
+          {provinces.map((p) => (
             <path key={p.id} d={PROVINCE_PATHS[p.id]} />
           ))}
         </g>
 
         <g>
-          {PROVINCES.map((p) => {
+          {provinces.map((p) => {
             const isHidden = hidden.has(p.recommendation);
             const dimmed = focus !== null && focus !== p.id;
             return (
@@ -106,7 +100,7 @@ export function PriorityMap({
 
         {/* Outline layer: drawn above every fill so a shared border never hides it. */}
         <g pointerEvents='none' fill='none' stroke='var(--text-primary)' strokeLinejoin='round'>
-          {PROVINCES.map((p) => {
+          {provinces.map((p) => {
             const opacity = hidden.has(p.recommendation)
               ? 0
               : p.id === focus
@@ -127,14 +121,16 @@ export function PriorityMap({
         </g>
 
         <g pointerEvents='none' fontSize={12} fill='var(--text-secondary)' textAnchor='middle'>
-          {PROVINCES.filter((p) => p.id !== 'diy').map((p) => {
-            const at = projectJava(p.labelAt);
-            return (
-              <text key={p.id} x={at.x} y={at.y}>
-                {p.name}
-              </text>
-            );
-          })}
+          {provinces
+            .filter((p) => p.id !== 'diy')
+            .map((p) => {
+              const at = projectJava(p.labelAt);
+              return (
+                <text key={p.id} x={at.x} y={at.y}>
+                  {p.name}
+                </text>
+              );
+            })}
           <g fill='var(--text-muted)' fontStyle='italic'>
             {SEA_LABELS.map((l) => (
               <text key={l.text} x={l.at.x} y={l.at.y}>
@@ -149,7 +145,7 @@ export function PriorityMap({
 
         {/* City dots, with a dashed leader to the pill when the pill sits away from it. */}
         <g pointerEvents='none'>
-          {PRIORITY_AREAS.map((a) => {
+          {priorityAreas.map((a) => {
             const dot = projectJava(a.at);
             const pill = projectJava(a.pillAt);
             return (
@@ -188,7 +184,7 @@ export function PriorityMap({
         </g>
       </svg>
 
-      {PRIORITY_AREAS.map((area) => (
+      {priorityAreas.map((area) => (
         <AreaPill
           key={area.id}
           area={area}
@@ -219,7 +215,8 @@ interface AreaPillProps {
 
 /** Numbered priority label, centred on its anchor. #1 gets the dark pill from the design. */
 function AreaPill({ area, hidden, selected, onHover, onSelect }: AreaPillProps) {
-  const rank = PRIORITY_RANK[area.id];
+  const { data } = useSpark();
+  const rank = priorityRank(data, area.id);
   const lead = rank === 1;
   const at = projectJava(area.pillAt);
   return (
@@ -325,11 +322,12 @@ function TooltipHead({ title, score, rec }: { title: string; score: number; rec:
 }
 
 function AreaTooltip({ area }: { area: PriorityArea }) {
+  const { data } = useSpark();
   return (
     <Tooltip at={projectJava(area.pillAt)}>
       <TooltipHead title={area.name} score={area.score} rec={area.recommendation} />
       <p className='text-text-secondary mt-1.5 text-xs leading-4'>{area.note}</p>
-      <p className='text-text-muted mt-1 text-xs leading-4'>{getProvince(area.province).name}</p>
+      <p className='text-text-muted mt-1 text-xs leading-4'>{provinceName(data, area.province)}</p>
     </Tooltip>
   );
 }

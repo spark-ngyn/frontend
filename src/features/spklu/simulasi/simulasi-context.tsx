@@ -1,7 +1,8 @@
 'use client';
 
 // Scenario state for the location simulator: the station being simulated, an undo stack,
-// the live (mid-drag) position, a pinned comparison point and the in-page saved list.
+// the live (mid-drag) position, a pinned comparison point and the user's saved scenarios.
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -14,14 +15,17 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import type { MapHandle } from '../components/map-canvas';
-import { getCandidate } from '../data/candidates';
-import { formatNumber, formatRupiahBillion } from '../lib/format';
+import { spkluMutations, spkluQueries } from '../api/queries';
+import type { ScenarioRow } from '../api/types';
+import { getCandidate } from '../lib/dataset';
+import { formatNumber } from '../lib/format';
+import { lngLatToPx, pxToLngLat } from '../lib/geo';
+import type { Bounds } from '../lib/region';
 import { useSpark } from '../store';
-import type { MapPoint } from '../types';
+import type { MapPoint, Region } from '../types';
 import {
   defaultScenario,
   placeBounds,
-  type PlaceBounds,
   STATION_TYPES,
   clampToBounds,
   placeOf,
@@ -55,12 +59,36 @@ export interface ChangeNote {
 }
 
 export interface SavedScenario {
-  id: number;
+  id: string;
   name: string;
   scenario: Scenario;
   score: number;
-  paybackYears: number;
+  /** null: never pays back. */
+  paybackYears: number | null;
   place: string;
+}
+
+const fromRow = (row: ScenarioRow): SavedScenario => ({
+  id: row.id,
+  name: row.name,
+  scenario: {
+    placed: true,
+    type: row.station_type,
+    position: lngLatToPx(row.lng, row.lat),
+    dc: row.dc,
+    ac: row.ac,
+    marginRp: row.margin_rp,
+    investOverride: row.invest_billion
+  },
+  score: row.score,
+  paybackYears: row.payback_years,
+  place: row.place
+});
+
+/** "Skenario 4" after "Skenario 3", also when earlier ones were deleted. */
+function nextName(saved: SavedScenario[]) {
+  const numbers = saved.map((s) => Number(/^Skenario (\d+)$/.exec(s.name)?.[1] ?? 0));
+  return `Skenario ${Math.max(0, ...numbers) + 1}`;
 }
 
 export interface PinnedPoint {
@@ -106,7 +134,7 @@ interface SimulasiState {
   dropTarget: StationType | null;
   setDropTarget: (t: StationType | null) => void;
   /** Where a station may stand in the current UP3 area. */
-  bounds: PlaceBounds;
+  bounds: Bounds;
   mapRef: React.RefObject<MapHandle | null>;
   mapBoxRef: React.RefObject<HTMLDivElement | null>;
   mapCenterWorld: () => MapPoint | null;
@@ -117,8 +145,8 @@ interface SimulasiState {
   saved: SavedScenario[];
   isSaved: boolean;
   save: () => void;
-  loadSaved: (id: number) => void;
-  removeSaved: (id: number) => void;
+  loadSaved: (id: string) => void;
+  removeSaved: (id: string) => void;
 }
 
 const SimulasiContext = createContext<SimulasiState | null>(null);
@@ -141,15 +169,15 @@ interface ProviderProps {
 
 /** One simulation per UP3 area: switching area in the header starts over there. */
 export function SimulasiProvider({ candidateId, children }: ProviderProps) {
-  const { area, openArea } = useSpark();
-  const candidate = candidateId ? getCandidate(candidateId) : undefined;
+  const { area, data, openArea } = useSpark();
+  const candidate = candidateId ? getCandidate(data, candidateId) : undefined;
   // A candidate from another area (e.g. "Simulasikan" from search): switch to its area first
   useEffect(() => {
     if (candidate && candidate.region !== area.id) openArea(candidate.region);
   }, [candidate, area.id, openArea]);
   const fromCandidate = candidate?.region === area.id ? candidateId : undefined;
   return (
-    <AreaSimulasiProvider key={area.id} region={area.id} candidateId={fromCandidate}>
+    <AreaSimulasiProvider key={area.id} region={area} candidateId={fromCandidate}>
       {children}
     </AreaSimulasiProvider>
   );
@@ -159,11 +187,11 @@ function AreaSimulasiProvider({
   region,
   candidateId,
   children
-}: ProviderProps & { region: string }) {
-  const { weights } = useSpark();
+}: ProviderProps & { region: Region }) {
+  const { data, weights } = useSpark();
   const bounds = useMemo(() => placeBounds(region), [region]);
   const [baseline] = useState<Scenario>(
-    () => (candidateId && scenarioFromCandidate(candidateId)) || defaultScenario(region)
+    () => (candidateId && scenarioFromCandidate(data, candidateId)) || defaultScenario(region)
   );
   const [scenario, setScenario] = useState<Scenario>(baseline);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -174,8 +202,7 @@ function AreaSimulasiProvider({
   const [dropTarget, setDropTarget] = useState<StationType | null>(null);
   const [paybackCase, setPaybackCase] = useState<PaybackCase>('moderat');
   const [pinned, setPinned] = useState<PinnedPoint | null>(null);
-  const [saved, setSaved] = useState<SavedScenario[]>([]);
-  const savedSeq = useRef(0);
+  const { saved, createScenario, removeSaved } = useSavedScenarios(region.id);
   const noteSeq = useRef(0);
   const lastSource = useRef<ChangeSource>('pointer');
   const mapRef = useRef<MapHandle | null>(null);
@@ -195,41 +222,47 @@ function AreaSimulasiProvider({
     () => (livePosition ? { ...scenario, position: livePosition } : scenario),
     [scenario, livePosition]
   );
-  const result = useMemo(() => simulate(effective, weights), [effective, weights]);
-  const baselineScore = useMemo(() => simulate(baseline, weights).score, [baseline, weights]);
+  const result = useMemo(() => simulate(data, effective, weights), [data, effective, weights]);
+  const baselineScore = useMemo(
+    () => simulate(data, baseline, weights).score,
+    [data, baseline, weights]
+  );
 
-  const commit = useCallback((next: Scenario, label: string, options: CommitOptions = {}) => {
-    const prev = options.from ?? scenarioRef.current;
-    lastSource.current = options.source ?? 'pointer';
-    if (sameScenario(prev, next)) {
+  const commit = useCallback(
+    (next: Scenario, label: string, options: CommitOptions = {}) => {
+      const prev = options.from ?? scenarioRef.current;
+      lastSource.current = options.source ?? 'pointer';
+      if (sameScenario(prev, next)) {
+        setScenario(next);
+        return;
+      }
+      const now = Date.now();
+      const top = historyRef.current.at(-1);
+      const merge = options.coalesce && top?.key === options.coalesce && now - top.at < COALESCE_MS;
+      const undoPoint = merge ? top.scenario : prev;
+      const rest = merge ? historyRef.current.slice(0, -1) : historyRef.current;
+      const nextHistory = [...rest, { scenario: undoPoint, key: options.coalesce, at: now }].slice(
+        -HISTORY_LIMIT
+      );
+      historyRef.current = nextHistory;
+      setHistory(nextHistory);
       setScenario(next);
-      return;
-    }
-    const now = Date.now();
-    const top = historyRef.current.at(-1);
-    const merge = options.coalesce && top?.key === options.coalesce && now - top.at < COALESCE_MS;
-    const undoPoint = merge ? top.scenario : prev;
-    const rest = merge ? historyRef.current.slice(0, -1) : historyRef.current;
-    const nextHistory = [...rest, { scenario: undoPoint, key: options.coalesce, at: now }].slice(
-      -HISTORY_LIMIT
-    );
-    historyRef.current = nextHistory;
-    setHistory(nextHistory);
-    setScenario(next);
-    scenarioRef.current = next;
-    if (options.quiet || !next.placed || !undoPoint.placed) {
-      setNote(null);
-      return;
-    }
-    const w = weightsRef.current;
-    noteSeq.current += 1;
-    setNote({
-      id: noteSeq.current,
-      from: simulate(undoPoint, w).score,
-      to: simulate(next, w).score,
-      label
-    });
-  }, []);
+      scenarioRef.current = next;
+      if (options.quiet || !next.placed || !undoPoint.placed) {
+        setNote(null);
+        return;
+      }
+      const w = weightsRef.current;
+      noteSeq.current += 1;
+      setNote({
+        id: noteSeq.current,
+        from: simulate(data, undoPoint, w).score,
+        to: simulate(data, next, w).score,
+        label
+      });
+    },
+    [data]
+  );
 
   const preview = useCallback((next: Scenario) => setScenario(next), []);
 
@@ -279,12 +312,12 @@ function AreaSimulasiProvider({
       const position = clampToBounds(point, bounds);
       commit(
         { ...scenarioRef.current, placed: true, type, dc: meta.dc, ac: meta.ac, position },
-        `setelah ${meta.label} ditempatkan di ${placeOf(position).label}`,
+        `setelah ${meta.label} ditempatkan di ${placeOf(data, position).label}`,
         { source }
       );
       setArmedType(null);
     },
-    [commit, bounds]
+    [commit, data, bounds]
   );
 
   const removeStation = useCallback(() => {
@@ -340,30 +373,30 @@ function AreaSimulasiProvider({
       });
       return;
     }
-    if (saved.some((s) => sameScenario(s.scenario, scenario))) {
+    if (isSaved) {
       toast('Skenario ini sudah tersimpan');
       return;
     }
-    savedSeq.current += 1;
-    const name = `Skenario ${savedSeq.current}`;
-    setSaved((list) => [
-      {
-        id: savedSeq.current,
-        name,
-        scenario,
-        score: result.score,
-        paybackYears: result.payback.moderat.years,
-        place: result.place.label
-      },
-      ...list
-    ]);
-    toast.success(`${name} tersimpan`, {
-      description: `Skor ${result.score} · ${result.place.label} · investasi ${formatRupiahBillion(result.investBillion)}`
+    const [lng, lat] = pxToLngLat(scenario.position);
+    const years = result.payback.moderat.years;
+    createScenario({
+      region_id: region.id,
+      name: nextName(saved),
+      station_type: scenario.type,
+      lat,
+      lng,
+      dc: scenario.dc,
+      ac: scenario.ac,
+      margin_rp: scenario.marginRp,
+      invest_billion: scenario.investOverride,
+      score: result.score,
+      payback_years: Number.isFinite(years) ? years : null,
+      place: result.place.label
     });
-  }, [saved, scenario, result]);
+  }, [createScenario, isSaved, region.id, saved, scenario, result]);
 
   const loadSaved = useCallback(
-    (id: number) => {
+    (id: string) => {
       const item = saved.find((s) => s.id === id);
       if (!item) return;
       commit(item.scenario, `setelah memuat ${item.name}`);
@@ -371,10 +404,6 @@ function AreaSimulasiProvider({
     },
     [saved, commit, flyToScenario]
   );
-
-  const removeSaved = useCallback((id: number) => {
-    setSaved((list) => list.filter((s) => s.id !== id));
-  }, []);
 
   const dismissNote = useCallback(() => setNote(null), []);
 
@@ -418,6 +447,35 @@ function AreaSimulasiProvider({
   };
 
   return <SimulasiContext.Provider value={value}>{children}</SimulasiContext.Provider>;
+}
+
+/** The user's saved scenarios in one UP3 area, kept on their account. */
+function useSavedScenarios(regionId: string) {
+  const queryClient = useQueryClient();
+  const { data: rows } = useSuspenseQuery(spkluQueries.scenarios());
+  const saved = useMemo(
+    () => rows.filter((row) => row.region_id === regionId).map(fromRow),
+    [rows, regionId]
+  );
+  const onSettled = () =>
+    queryClient.invalidateQueries({ queryKey: spkluQueries.scenarios().queryKey });
+
+  const create = useMutation({
+    ...spkluMutations.createScenario(),
+    onSettled,
+    onSuccess: (row) =>
+      toast.success(`${row.name} tersimpan`, { description: `Skor ${row.score} · ${row.place}` }),
+    onError: () => toast.error('Skenario gagal disimpan', { description: 'Coba lagi nanti.' })
+  });
+  const remove = useMutation({
+    ...spkluMutations.deleteScenario(),
+    onSettled,
+    onError: () => toast.error('Skenario gagal dihapus', { description: 'Coba lagi nanti.' })
+  });
+
+  const { mutate: createScenario } = create;
+  const { mutate: removeSaved } = remove;
+  return { saved, createScenario, removeSaved };
 }
 
 export function useSimulasi() {

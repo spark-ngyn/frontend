@@ -3,7 +3,7 @@ import { DownloadLoadButton } from '@/features/spklu/jaringan/download-load-butt
 import { JaringanView } from '@/features/spklu/jaringan/jaringan-view';
 
 export const metadata = {
-  title: 'Jaringan & beban penyulang · SPARK Engine'
+  title: 'Jaringan & beban penyulang'
 };
 
 export default function JaringanPage() {

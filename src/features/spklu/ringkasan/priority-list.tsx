@@ -8,8 +8,9 @@ import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import { RecBadge } from '../components/badges';
 import { Meter } from '../components/meter';
-import { PRIORITY_AREAS, getProvince } from '../data/java';
+import { provinceName } from '../lib/dataset';
 import { formatNumber } from '../lib/format';
+import { useSpark } from '../store';
 import { useRingkasanPeriod } from './period-context';
 
 interface PriorityListProps {
@@ -19,14 +20,15 @@ interface PriorityListProps {
   onSelect: (id: string | null) => void;
 }
 
-/** "5 wilayah prioritas": rows stay in sync with the map selection. */
+/** Priority kab/kota: rows stay in sync with the map selection. */
 export function PriorityList({ selectedId, hoveredId, onHover, onSelect }: PriorityListProps) {
+  const { data } = useSpark();
   const ref = useRef<HTMLOListElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
 
   return (
     <ol ref={ref} className='flex flex-col'>
-      {PRIORITY_AREAS.map((region, i) => {
+      {data.priorityAreas.map((region, i) => {
         const rank = i + 1;
         const selected = selectedId === region.id;
         const lead = rank === 1;
@@ -63,7 +65,7 @@ export function PriorityList({ selectedId, hoveredId, onHover, onSelect }: Prior
                   <RecBadge value={region.recommendation} />
                 </span>
                 <span className='text-text-secondary text-xs leading-4'>
-                  {getProvince(region.province).name} · {region.note}
+                  {provinceName(data, region.province)} · {region.note}
                 </span>
               </span>
               <span className='flex w-16 shrink-0 flex-col items-end gap-1.5'>
@@ -109,10 +111,12 @@ export function EvGrowthCard() {
       />
       <div className='relative w-[190px] max-w-[55%]'>
         <p className='text-text-primary text-sm leading-5 font-semibold'>
-          {formatNumber(summary.evRegistered)} mobil listrik di Jawa
+          {formatNumber(summary.evCars)} mobil listrik di Jawa
         </p>
         <p className='text-text-secondary text-xs leading-4'>
-          Perkiraan, naik {formatNumber(summary.evGrowthPct)}% setahun. SPKLU harus menyusul.
+          {summary.evGrowthPct === null
+            ? 'Perkiraan.'
+            : `Perkiraan, naik ${formatNumber(summary.evGrowthPct)}% setahun. SPKLU harus menyusul.`}
         </p>
       </div>
     </div>

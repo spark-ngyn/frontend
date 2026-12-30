@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 import { MapCanvas, MapMarker } from '../components/map-canvas';
 import type { MapGuide } from '../components/map-guide';
 import { PinExisting } from '../components/pins';
-import { EXISTING_STATIONS } from '../data/network';
-import type { MapPoint } from '../types';
+import { useSpark } from '../store';
+import type { MapPoint, Road } from '../types';
 import { isochrones } from './isochrones';
 import { STATION_TYPES } from './model';
 import { headline, useSimulasi } from './simulasi-context';
@@ -35,14 +35,15 @@ const GUIDE = {
     { icon: 'undo', text: 'Salah pindah? Klik Urungkan di kotak pemberitahuan.' }
   ]
 } satisfies MapGuide;
+
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 6;
 /** Screen px kept free around the 15-minute ring (legend, toast). */
 const FIT_PAD = 40;
 
 /** Centre on the station, zoomed so its whole 15-minute ring fits the map box. */
-function fitReach(position: MapPoint, box: HTMLElement) {
-  const ring = isochrones(position)[0];
+function fitReach(roads: Road[], position: MapPoint, box: HTMLElement) {
+  const ring = isochrones(roads, position)[0];
   const zoom = Math.min(
     (box.clientWidth - 2 * FIT_PAD) / (2 * ring.halfWidth),
     (box.clientHeight - 2 * FIT_PAD) / (2 * ring.halfHeight)
@@ -52,11 +53,13 @@ function fitReach(position: MapPoint, box: HTMLElement) {
 
 export function SimulasiMap({ className }: { className?: string }) {
   const { mapRef, mapBoxRef, armedType, placeStation, dropTarget, baseline } = useSimulasi();
+  const { data } = useSpark();
   // The map is created once with its first view, so wait until the box has a size
   const [initialView, setInitialView] = useState<ReturnType<typeof fitReach> | null>(null);
   useLayoutEffect(() => {
-    if (mapBoxRef.current) setInitialView(fitReach(baseline.position, mapBoxRef.current));
-  }, [mapBoxRef, baseline.position]);
+    if (mapBoxRef.current)
+      setInitialView(fitReach(data.roads, baseline.position, mapBoxRef.current));
+  }, [mapBoxRef, data.roads, baseline.position]);
 
   return (
     <div
@@ -88,7 +91,7 @@ export function SimulasiMap({ className }: { className?: string }) {
             </>
           }
         >
-          {EXISTING_STATIONS.map((s) => (
+          {data.stations.map((s) => (
             <MapMarker key={s.id} at={s.position} className='z-[2]'>
               <span className='flex flex-col items-center' title={`SPKLU ${s.name}`}>
                 <PinExisting utilization={s.utilization} />

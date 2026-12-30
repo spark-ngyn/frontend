@@ -183,10 +183,10 @@ Deep paths (`org.billing.address.city`), array sub-paths
 (`admins[0].prefs.notify`), and union-typed leaves all stay typed, and
 typechecking stays fast at 40+ fields.
 
-## Template-specific notes
+## Notes
 
 **Submitting with React Query.** `onSubmit` awaits the mutation; success/error
-handling lives on the mutation (see `features/products/components/product-form.tsx`):
+handling lives on the mutation (see `features/settings/components/profile-settings.tsx`):
 
 ```tsx
 onSubmit: async ({ value }) => {
@@ -195,13 +195,12 @@ onSubmit: async ({ value }) => {
 ```
 
 **Sheet / Dialog forms.** The submit button lives in the footer, outside the
-`<form>` element, connected via the HTML `form` attribute
-(`features/users/components/user-form-sheet.tsx`):
+`<form>` element, connected via the HTML `form` attribute:
 
 ```tsx
-<form id='user-form-sheet' onSubmit={…}>…</form>
+<form id='my-form-sheet' onSubmit={…}>…</form>
 <SheetFooter>
-  <Button type='submit' form='user-form-sheet'>Save</Button>
+  <Button type='submit' form='my-form-sheet'>Save</Button>
 </SheetFooter>
 ```
 
@@ -227,4 +226,4 @@ give required numbers a human message: `z.number({ error: 'Price is required' })
 - Forgetting `mode='array'` on an AppField using `CheckboxGroupField` /
   `TagsField` / `ToggleGroupField` still renders and updates — but keep the
   convention: array mode gives TanStack correct per-item meta tracking.
-
+

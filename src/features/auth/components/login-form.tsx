@@ -67,6 +67,10 @@ export function LoginForm({ next }: { next?: string }) {
       // On success the action redirects, so only a failure comes back
       const result = await login({ ...value, next });
       if (!result?.error) return;
+      if (!result.rejected) {
+        setError(result.error);
+        return;
+      }
       const used = tries + 1;
       setTries(used);
       form.setFieldValue('password', '');

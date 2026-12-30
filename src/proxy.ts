@@ -1,29 +1,65 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { DEMO_SESSION, HOME_PATH, SESSION_COOKIE } from '@/features/auth/session';
+import {
+  ACCESS_COOKIE,
+  ACCESS_COOKIE_OPTIONS,
+  EXPIRED_PARAM,
+  HOME_PATH,
+  REFRESH_COOKIE,
+  authRequest
+} from '@/features/auth/session';
 
-// Pages that need a login. The API routes serve mock data for now; guard them here too once
-// they reach a real backend.
-const PROTECTED = ['/dashboard'];
+const isUnder = (pathname: string, base: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);
 
-export function proxy(req: NextRequest) {
+/** A new access token, null when the session is over, undefined when the backend is down. */
+async function renewAccess(refreshToken: string) {
+  const res = await authRequest('refresh', { refresh_token: refreshToken }).catch(() => null);
+  if (res?.ok) {
+    const { data } = (await res.json()) as { data: { access_token: string } };
+    return data.access_token;
+  }
+  return res && res.status < 500 ? null : undefined;
+}
+
+function signedOut(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  const signedIn = req.cookies.get(SESSION_COOKIE)?.value === DEMO_SESSION;
-
-  if (!signedIn && PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  let res = NextResponse.next();
+  if (isUnder(pathname, '/api')) {
+    res = NextResponse.json({ message: 'Sesi berakhir. Masuk lagi.' }, { status: 401 });
+  } else if (isUnder(pathname, '/dashboard')) {
     const url = new URL('/login', req.url);
     url.searchParams.set('next', pathname + search);
-    return NextResponse.redirect(url);
+    res = NextResponse.redirect(url);
   }
-  if (signedIn && pathname === '/login') {
-    return NextResponse.redirect(new URL(HOME_PATH, req.url));
+  res.cookies.delete(ACCESS_COOKIE);
+  res.cookies.delete(REFRESH_COOKIE);
+  return res;
+}
+
+export async function proxy(req: NextRequest) {
+  const { pathname, searchParams } = req.nextUrl;
+  const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value;
+  if (!refreshToken) return signedOut(req);
+
+  if (pathname === '/login') {
+    return searchParams.has(EXPIRED_PARAM)
+      ? signedOut(req)
+      : NextResponse.redirect(new URL(HOME_PATH, req.url));
   }
-  return NextResponse.next();
+  if (req.cookies.has(ACCESS_COOKIE)) return NextResponse.next();
+
+  const token = await renewAccess(refreshToken);
+  if (token === null) return signedOut(req);
+  if (token === undefined) return NextResponse.next();
+
+  // On the request too, so this very page or route handler already uses the new token
+  req.cookies.set(ACCESS_COOKIE, token);
+  const res = NextResponse.next({ request: { headers: req.headers } });
+  res.cookies.set(ACCESS_COOKIE, token, ACCESS_COOKIE_OPTIONS);
+  return res;
 }
 
 export const config = {
-  matcher: [
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    '/(api|trpc)(.*)'
-  ]
+  matcher: ['/dashboard/:path*', '/api/:path*', '/login']
 };

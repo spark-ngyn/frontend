@@ -16,15 +16,17 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarTrigger } from '@/components/ui/sidebar';
-import { CANDIDATES } from '@/features/spklu/data/candidates';
-import { EXISTING_STATIONS, NOTIFICATIONS, REGION_TREE } from '@/features/spklu/data/network';
-import { regionByUnit } from '@/features/spklu/data/regions';
+import { provinceName, type SparkData } from '@/features/spklu/lib/dataset';
+import { buildNotifications } from '@/features/spklu/lib/notifications';
 import { useSpark } from '@/features/spklu/store';
+import type { ProvinceId } from '@/features/spklu/types';
+import { userQueries } from '@/features/user/api/queries';
 import { cn } from '@/lib/utils';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 export default function Header() {
   return (
@@ -51,8 +53,10 @@ function segment(active: boolean) {
 }
 
 function RegionSwitcher() {
-  const { region, setRegion } = useSpark();
-  const city = REGION_TREE.cities.find((c) => c.name === region.city) ?? REGION_TREE.cities[0];
+  const { data, area, level, setLevel, openArea } = useSpark();
+  // Only provinces that have a UP3 with detail data
+  const provinces = data.provinces.filter((p) => data.regions.some((r) => r.province === p.id));
+  const unitsIn = (province: ProvinceId) => data.regions.filter((r) => r.province === province);
 
   return (
     <nav
@@ -64,32 +68,30 @@ function RegionSwitcher() {
       </span>
       <button
         type='button'
-        className={segment(region.level === 0)}
-        aria-current={region.level === 0 ? 'location' : undefined}
-        onClick={() => setRegion({ ...region, level: 0 })}
+        className={segment(level === 'java')}
+        aria-current={level === 'java' ? 'location' : undefined}
+        onClick={() => setLevel('java')}
       >
-        {REGION_TREE.province}
+        Pulau Jawa
       </button>
       <Icons.chevronRight className='text-text-muted size-3.5' />
       <DropdownMenu>
-        <DropdownMenuTrigger className={cn(segment(region.level === 1), 'flex items-center gap-1')}>
-          {city.name}
+        <DropdownMenuTrigger
+          className={cn(segment(level === 'province'), 'flex items-center gap-1')}
+        >
+          {provinceName(data, area.province)}
           <Icons.chevronDown className='size-3 opacity-60' />
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='min-w-48'>
           <DropdownMenuGroup>
             <DropdownMenuLabel>Provinsi</DropdownMenuLabel>
             <DropdownMenuRadioGroup
-              value={city.name}
-              onValueChange={(name) => {
-                const next = REGION_TREE.cities.find((c) => c.name === name) ?? city;
-                const unit = next.units.find((u) => regionByUnit(u)) ?? next.units[0];
-                setRegion({ level: 1, city: next.name, unit });
-              }}
+              value={area.province}
+              onValueChange={(id: ProvinceId) => openArea(unitsIn(id)[0].id, 'province')}
             >
-              {REGION_TREE.cities.map((c) => (
-                <DropdownMenuRadioItem key={c.name} value={c.name}>
-                  {c.name}
+              {provinces.map((p) => (
+                <DropdownMenuRadioItem key={p.id} value={p.id}>
+                  {p.name}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -98,28 +100,19 @@ function RegionSwitcher() {
       </DropdownMenu>
       <Icons.chevronRight className='text-text-muted size-3.5' />
       <DropdownMenu>
-        <DropdownMenuTrigger className={cn(segment(region.level === 2), 'flex items-center gap-1')}>
-          {region.unit}
+        <DropdownMenuTrigger className={cn(segment(level === 'unit'), 'flex items-center gap-1')}>
+          {area.unit}
           <Icons.chevronDown className='size-3 opacity-60' />
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='min-w-52'>
           <DropdownMenuGroup>
             <DropdownMenuLabel>Unit layanan (UP3)</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={region.unit}
-              onValueChange={(unit) => setRegion({ ...region, level: 2, unit })}
-            >
-              {city.units.map((u) => {
-                const ready = Boolean(regionByUnit(u));
-                return (
-                  <DropdownMenuRadioItem key={u} value={u} disabled={!ready}>
-                    {u}
-                    {!ready && (
-                      <span className='text-text-muted ml-auto pl-3 text-[11px]'>segera</span>
-                    )}
-                  </DropdownMenuRadioItem>
-                );
-              })}
+            <DropdownMenuRadioGroup value={area.id} onValueChange={(id: string) => openArea(id)}>
+              {unitsIn(area.province).map((r) => (
+                <DropdownMenuRadioItem key={r.id} value={r.id}>
+                  {r.unit}
+                </DropdownMenuRadioItem>
+              ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -138,22 +131,26 @@ interface SearchResult {
   kind: 'kandidat' | 'spklu';
 }
 
-const SEARCH_INDEX: SearchResult[] = [
-  ...CANDIDATES.filter((c) => !c.existing).map((c) => ({
-    id: `c-${c.id}`,
-    title: c.name,
-    subtitle: `${c.district} · ${c.note}`,
-    href: `/dashboard/peringkat/${c.id}`,
-    kind: 'kandidat' as const
-  })),
-  ...EXISTING_STATIONS.map((s) => ({
-    id: `s-${s.id}`,
-    title: `SPKLU ${s.name}`,
-    subtitle: `${s.city} · ${s.machines} mesin, hingga ${s.maxKw} kW`,
-    href: `/dashboard/peta?fokus=${s.id}`,
-    kind: 'spklu' as const
-  }))
-];
+function buildSearchIndex({ candidates, stations }: SparkData): SearchResult[] {
+  return [
+    ...candidates
+      .filter((c) => !c.existing)
+      .map((c) => ({
+        id: `c-${c.id}`,
+        title: c.name,
+        subtitle: `${c.district} · ${c.note}`,
+        href: `/dashboard/peringkat/${c.id}`,
+        kind: 'kandidat' as const
+      })),
+    ...stations.map((s) => ({
+      id: `s-${s.id}`,
+      title: `SPKLU ${s.name}`,
+      subtitle: `${s.city} · ${s.machines} mesin, hingga ${s.maxKw} kW`,
+      href: `/dashboard/peta?fokus=${s.id}`,
+      kind: 'spklu' as const
+    }))
+  ];
+}
 
 function SearchBox() {
   const router = useRouter();
@@ -163,13 +160,17 @@ function SearchBox() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
 
+  const { data, ranked } = useSpark();
+  const index = useMemo(() => buildSearchIndex(data), [data]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q
-      ? SEARCH_INDEX.filter((r) => `${r.title} ${r.subtitle}`.toLowerCase().includes(q))
-      : SEARCH_INDEX.slice(0, 5);
-    return list.slice(0, 7);
-  }, [query]);
+    if (q) {
+      return index.filter((r) => `${r.title} ${r.subtitle}`.toLowerCase().includes(q)).slice(0, 7);
+    }
+    // Nothing typed yet: the current area's best candidates
+    const best = ranked.map((c) => index.find((r) => r.id === `c-${c.id}`));
+    return best.filter((r) => r !== undefined).slice(0, 5);
+  }, [query, index, ranked]);
 
   // "/" focuses search from anywhere (no animation: keyboard actions stay instant)
   useEffect(() => {
@@ -307,14 +308,52 @@ function SearchBox() {
 const TONE_DOT = {
   critical: 'bg-status-critical',
   warn: 'bg-status-warn',
-  ok: 'bg-status-ok',
-  info: 'bg-brand-blue-600'
+  ok: 'bg-status-ok'
 } as const;
 
+const READ_KEY = 'spark_notifications_read';
+
+const readStore = {
+  subscribe: (onChange: () => void) => {
+    window.addEventListener('storage', onChange);
+    return () => window.removeEventListener('storage', onChange);
+  },
+  get: () => {
+    try {
+      return localStorage.getItem(READ_KEY) ?? '[]';
+    } catch {
+      return '[]'; // storage blocked: everything simply stays unread
+    }
+  },
+  set: (ids: string[]) => {
+    try {
+      localStorage.setItem(READ_KEY, JSON.stringify(ids));
+      // The browser only tells other tabs
+      window.dispatchEvent(new Event('storage'));
+    } catch {
+      // Storage blocked: not remembered
+    }
+  }
+};
+
+/** Ids of notifications already read, remembered on this device. */
+function useReadNotifications() {
+  const stored = useSyncExternalStore(readStore.subscribe, readStore.get, () => '[]');
+  return useMemo(() => {
+    try {
+      const ids: unknown = JSON.parse(stored);
+      return Array.isArray(ids) ? ids.map(String) : [];
+    } catch {
+      return [];
+    }
+  }, [stored]);
+}
+
 function NotificationBell() {
-  const { openArea } = useSpark();
-  const [read, setRead] = useState<string[]>([]);
-  const unread = NOTIFICATIONS.filter((n) => !read.includes(n.id)).length;
+  const { data, openArea } = useSpark();
+  const notifications = useMemo(() => buildNotifications(data), [data]);
+  const read = useReadNotifications();
+  const unread = notifications.filter((n) => !read.includes(n.id)).length;
 
   return (
     <Popover>
@@ -340,13 +379,16 @@ function NotificationBell() {
             type='button'
             className='text-brand-blue-600 text-xs font-semibold hover:underline disabled:opacity-40 disabled:no-underline'
             disabled={unread === 0}
-            onClick={() => setRead(NOTIFICATIONS.map((n) => n.id))}
+            onClick={() => readStore.set(notifications.map((n) => n.id))}
           >
             Tandai semua dibaca
           </button>
         </div>
-        <ul className='flex flex-col p-1.5'>
-          {NOTIFICATIONS.map((n) => {
+        <ul className='flex max-h-96 flex-col overflow-y-auto p-1.5'>
+          {notifications.length === 0 && (
+            <li className='text-text-muted px-2.5 py-3 text-sm'>Semua penyulang masih aman.</li>
+          )}
+          {notifications.map((n) => {
             const isRead = read.includes(n.id);
             return (
               <li key={n.id}>
@@ -354,8 +396,12 @@ function NotificationBell() {
                   href={n.href}
                   aria-label={n.title}
                   onClick={() => {
-                    setRead((r) => [...new Set([...r, n.id])]);
-                    if (n.region) openArea(n.region);
+                    readStore.set(
+                      notifications
+                        .map((o) => o.id)
+                        .filter((id) => id === n.id || read.includes(id))
+                    );
+                    openArea(n.region);
                   }}
                   className='hover:bg-bg-subtle flex gap-3 rounded-lg px-2.5 py-2.5 transition-colors duration-150'
                 >
@@ -390,24 +436,34 @@ function NotificationBell() {
 
 /* ---------------------------------------------------------------- User */
 
+/** "Tim Perencana" → "TP" */
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('');
+
 function UserMenu() {
   const router = useRouter();
+  const { data: me } = useSuspenseQuery(userQueries.me());
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === 'dark';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className='hover:bg-card focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 text-left transition-colors duration-150 outline-none focus-visible:ring-2'>
         <span className='bg-brand-teal-100 text-brand-teal-600 flex size-8 items-center justify-center rounded-full text-xs font-semibold'>
-          TP
+          {initials(me.name)}
         </span>
         <span className='hidden flex-col text-xs leading-4 xl:flex'>
-          <span className='text-text-primary font-semibold'>Tim Perencana</span>
-          <span className='text-text-muted'>Perencanaan SPKLU</span>
+          <span className='text-text-primary font-semibold'>{me.name}</span>
+          <span className='text-text-muted'>{me.nip ? `NIP ${me.nip}` : me.email}</span>
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' className='w-56'>
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Tim Perencana · UP3 SBB</DropdownMenuLabel>
+          <DropdownMenuLabel className='truncate'>{me.email}</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => router.push('/dashboard/settings/profile')}>
             <Icons.user />
             Profil

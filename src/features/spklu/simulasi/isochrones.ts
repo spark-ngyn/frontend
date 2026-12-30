@@ -1,11 +1,10 @@
 // Drive-time isochrones (5/10/15 min) around a station, from a small travel-time model:
-// local streets everywhere at LOCAL_KMH, the main roads in ROADS at their own speed. For each
+// local streets everywhere at LOCAL_KMH, the main roads at their own speed. For each
 // direction the ring sits where the quickest trip (straight on local streets, or onto the
 // nearest main road and off again) takes the given minutes, so rings stretch along roads.
 // Deterministic: same position, same shape.
-import { distanceKm, kmToPx, pxToKm } from '../lib/geo';
-import type { MapPoint } from '../types';
-import { ROADS, nearestOnPolyline, type Road } from './model';
+import { distanceKm, kmToPx, nearestOnPolyline, pxToKm } from '../lib/geo';
+import type { MapPoint, Road } from '../types';
 
 /** Average speed on local streets in West Surabaya, incl. junctions and traffic. */
 const LOCAL_KMH = 16;
@@ -40,7 +39,7 @@ interface Access {
 
 /** Where a point gets on or off a road: the nearest point, or the nearest gate on a toll road. */
 function joinPoint(p: MapPoint, road: Road) {
-  if (!road.gates) return nearestOnPolyline(p, road.path).point;
+  if (road.gates.length === 0) return nearestOnPolyline(p, road.path).point;
   return road.gates.reduce((a, b) => (distanceKm(p, b) < distanceKm(p, a) ? b : a));
 }
 
@@ -87,8 +86,8 @@ function closedPath(points: MapPoint[]) {
 }
 
 /** 15, 10 and 5-minute rings around a station (largest first, for drawing order). */
-export function isochrones(origin: MapPoint): Isochrone[] {
-  const access: Access[] = ROADS.map((road) => {
+export function isochrones(roads: Road[], origin: MapPoint): Isochrone[] {
+  const access: Access[] = roads.map((road) => {
     const entry = joinPoint(origin, road);
     return { road, entry, hours: distanceKm(origin, entry) / LOCAL_KMH };
   });

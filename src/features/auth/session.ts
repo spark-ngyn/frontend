@@ -1,24 +1,40 @@
-// Temporary static login until the backend has real accounts. Swap checkCredentials and the
-// cookie value for the backend's token once it exists; proxy.ts only checks the cookie.
+// Session cookies shared by the login action, proxy.ts and lib/backend.ts. Both hold tokens the
+// backend signed; only the backend checks them.
 
-export const SESSION_COOKIE = 'spark_session';
-/** "Ingat saya": stay signed in for 30 days; otherwise the cookie ends with the browser. */
-export const REMEMBER_MAX_AGE = 60 * 60 * 24 * 30;
+export const BACKEND_URL = (process.env.BACKEND_URL ?? 'http://localhost:8888').replace(/\/$/, '');
 
-/** Value stored in the cookie. Static on purpose: this is a demo login, not real security. */
-export const DEMO_SESSION = 'demo-admin';
+export const ACCESS_COOKIE = 'spark_access';
+export const REFRESH_COOKIE = 'spark_refresh';
+
+/** Access tokens live 15 minutes; the cookie goes a minute earlier so proxy.ts renews in time. */
+const ACCESS_MAX_AGE = 60 * 14;
+/** "Ingat saya": as long as the backend's refresh token. Otherwise it ends with the browser. */
+export const REMEMBER_MAX_AGE = 60 * 60 * 24 * 7;
+
+export const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  path: '/'
+} as const;
+export const ACCESS_COOKIE_OPTIONS = { ...COOKIE_OPTIONS, maxAge: ACCESS_MAX_AGE };
 
 export const HOME_PATH = '/dashboard/ringkasan';
 
-/** Email/NIP "admin" (or admin@pln.co.id) with password "admin". */
-export function checkCredentials(identifier: string, password: string) {
-  const id = identifier.trim().toLowerCase();
-  return (id === 'admin' || id === 'admin@pln.co.id') && password === 'admin';
-}
+/** Added to /login when the backend refused the session: proxy.ts then drops the cookies. */
+export const EXPIRED_PARAM = 'berakhir';
 
 /** Only same-site paths after login, never "//evil.example" or a full URL. */
 export function safeNext(next: string | null | undefined) {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login')
-    ? next
-    : HOME_PATH;
+  return next && /^\/(?![/\\])/.test(next) && !next.startsWith('/login') ? next : HOME_PATH;
+}
+
+/** POST to one of the backend's public /api/auth endpoints. */
+export function authRequest(path: 'login' | 'refresh' | 'logout', body: object) {
+  return fetch(`${BACKEND_URL}/api/auth/${path}`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
 }
